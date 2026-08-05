@@ -11,50 +11,89 @@ struct WorkoutHistoryView : View {
 
     @Environment(WorkoutViewModel.self) private var vm
 
+    @State private var showingRecent = false
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+
     var body : some View {
         NavigationStack {
-            Group {
-                if vm.recentWorkouts.isEmpty {
-                    ContentUnavailableView(
-                        "No Workouts Yet",
-                        systemImage: "figure.strengthtraining.traditional",
-                        description: Text("Finished workouts show up here.")
-                    )
-                } else {
-                    List(vm.recentWorkouts) { workout in
-                        row(for: workout)
-                            .swipeActions {
-                                Button("Delete", systemImage: "trash", role: .destructive) {
-                                    vm.delete(workout.id)
-                                }
-                            }
-                    }
-                }
+            ScrollView {
+                grid
             }
-            .navigationTitle("History")
+            .navigationDestination(isPresented: $showingRecent) {
+                RecentWorkoutsView()
+            }
         }
     }
 
-    private func row(for workout: Workout) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(workout.split.displayName)
-                .font(.headline)
-            // styles .date July 23 2001, .time, .relative 2 days ago
-            Text(workout.date, style: .date)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(summary(for: workout))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    // MARK: - Stat grid
+    // Front end only, apart from the workout count and the Recent tile.
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+
+            // Top left — how many workouts logged, all time.
+            HistoryTile(title: "Workouts", systemImage: "checkmark.seal") {
+                TileValue(value: "\(vm.workouts.count)",
+                          unit: vm.workouts.count == 1 ? "session" : "sessions")
+            }
+
+            // Top right — TODO: calendar screen, days marked and colored by split.
+            HistoryTile(title: "Calendar", systemImage: "calendar", action: {}) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 42))
+                    .foregroundStyle(.tint)
+            }
+
+            // Middle left — the full list of finished workouts.
+            HistoryTile(title: "Recent", systemImage: "clock.arrow.circlepath",
+                        action: { showingRecent = true }) {
+                Image(systemName: "list.bullet.rectangle.portrait")
+                    .font(.system(size: 42))
+                    .foregroundStyle(.tint)
+            }
+
+            // Middle right — TODO: real pie of split percentages (Swift Charts).
+            HistoryTile(title: "Split Mix", systemImage: "chart.pie", action: {}) {
+                pieChartPlaceholder
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+
+            // Bottom left — TODO: sum weight × reps across all history.
+            HistoryTile(title: "Total Volume", systemImage: "scalemass") {
+                TileValue(value: "—", unit: "lb")
+            }
+
+            // Bottom right — TODO: pick an exercise, see every logged set for
+            // it with date, weight and reps.
+            HistoryTile(title: "By Exercise", systemImage: "chart.xyaxis.line", action: {}) {
+                Image(systemName: "chart.bar.xaxis")
+                    .font(.system(size: 42))
+                    .foregroundStyle(.tint)
+            }
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 
-    private func summary(for workout: Workout) -> String {
-        let exercises = workout.entries.count
-        let sets = workout.entries.reduce(0) { $0 + $1.sets.count }
-        return "\(exercises) \(exercises == 1 ? "exercise" : "exercises")"
-             + " · \(sets) \(sets == 1 ? "set" : "sets")"
+    /// Static stand-in so the tile has the right shape and weight on screen.
+    private var pieChartPlaceholder: some View {
+        ZStack {
+            segment(from: 0.00, to: 0.45, color: .blue)
+            segment(from: 0.45, to: 0.78, color: .green)
+            segment(from: 0.78, to: 1.00, color: .orange)
+        }
+        .rotationEffect(.degrees(-90))
+        .frame(width: 52, height: 52)
+    }
+
+    private func segment(from start: CGFloat, to end: CGFloat, color: Color) -> some View {
+        Circle()
+            .trim(from: start, to: end)
+            .stroke(color, style: StrokeStyle(lineWidth: 13, lineCap: .butt))
     }
 }
 
