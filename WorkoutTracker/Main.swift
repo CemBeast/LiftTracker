@@ -9,6 +9,18 @@ import SwiftUI
 
 struct Main: View {
     var body: some View {
-        Text("Main Screen")
+        TabView {
+            Tab("Workout", systemImage: "figure.strengthtraining.traditional") {
+                WorkoutTabView()
+            }
+            Tab("History", systemImage: "book") {
+                WorkoutHistoryView()
+            }
+        }
     }
+}
+
+#Preview {
+    Main()
+        .environment(WorkoutViewModel())
 }
