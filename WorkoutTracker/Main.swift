@@ -23,6 +23,10 @@ struct Main: View {
         // where the tab bar starts, and inner insets then sit on top of it.
         VStack(spacing: 0) {
             TabView(selection: $tab) {
+                Tab(value: AppTab.avatar) {
+                    AvatarView()
+                        .toolbar(.hidden, for: .tabBar)
+                }
                 Tab(value: AppTab.workout) {
                     WorkoutTabView()
                         .toolbar(.hidden, for: .tabBar)

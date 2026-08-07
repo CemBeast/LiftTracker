@@ -7,8 +7,10 @@
 
 import SwiftUI
 
-/// The app's two top-level destinations.
+/// The app's top-level destinations. Declaration order is bar order — avatar
+/// first puts it bottom-left.
 enum AppTab: String, CaseIterable, Identifiable {
+    case avatar
     case workout
     case history
 
@@ -16,6 +18,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .avatar:  "Avatar"
         case .workout: "Workout"
         case .history: "History"
         }
@@ -23,6 +26,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .avatar:  "figure.stand"
         case .workout: "square.grid.2x2"
         case .history: "chart.bar.doc.horizontal"
         }
