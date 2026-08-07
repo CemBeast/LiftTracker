@@ -51,6 +51,25 @@ struct Physique: Equatable {
         [\.shoulders, \.chest, \.arms, \.back, \.core, \.legs]
 }
 
+/// Names one field of `Physique`, so the traced outline can say which muscle
+/// group moves each of its points.
+enum PhysiqueAxis {
+    case shoulders, chest, arms, back, core, legs
+}
+
+extension Physique {
+    subscript(axis: PhysiqueAxis) -> Double {
+        switch axis {
+        case .shoulders: shoulders
+        case .chest:     chest
+        case .arms:      arms
+        case .back:      back
+        case .core:      core
+        case .legs:      legs
+        }
+    }
+}
+
 // MARK: - Animation
 
 /// Makes the whole physique interpolable, so a `Shape` can list it as its
