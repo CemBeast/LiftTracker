@@ -13,46 +13,84 @@ struct StartWorkoutView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    /// Two columns on every iPhone. `.adaptive` with a 150pt minimum lands on
+    /// two from an SE through a Pro Max, so the layout never reshuffles between
+    /// devices — one shape to design against instead of three.
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: BP.Space.md)]
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(Split.allCases, id: \.self) { split in
+                LazyVGrid(columns: columns, spacing: BP.Space.md) {
+                    ForEach(Array(Split.allCases.enumerated()), id: \.element) { index, split in
                         Button {
                             vm.startWorkout(split: split)
                         } label: {
-                            card(for: split)
+                            card(for: split, index: index + 1)
                         }
-                        .buttonStyle(.plain)   // keep the card styling, drop the blue tint
+                        .buttonStyle(.plain)
                     }
                 }
-                .padding()
+                .padding(.horizontal, BP.Space.lg)
+                .padding(.vertical, BP.Space.md)
             }
-            .navigationTitle("Start Workout")
+            .safeAreaInset(edge: .top, spacing: 0) {
+                BPHeader(title: "Start", subtitle: "Select a split") {
+                    BPStamp(text: Date.now.bpStamp)
+                }
+            }
+            .bpScreen()
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    private func card(for split: Split) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func card(for split: Split, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: BP.Space.sm) {
+
+            // Index / count line — the drafting-sheet touch that makes the card
+            // read as a catalogued item rather than a button.
+            HStack(spacing: BP.Space.xs) {
+                Text(String(format: "%02d", index))
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.accent.opacity(0.75))
+                Spacer(minLength: 0)
+                Text("\(split.muscleGroups.count) GRP")
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textTertiary)
+                    .lineLimit(1)
+            }
+
             Text(split.displayName)
-                .font(.headline)
-            Text(muscleSummary(for: split))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(BP.Font.heading)
+                .textCase(.uppercase)
+                .tracking(0.8)
+                .foregroundStyle(BP.Color.textPrimary)
                 .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+
+            BPRule(faint: true)
+
+            Text(muscleSummary(for: split))
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.textSecondary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
-        .padding()
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        // maxHeight fills the row's height, so both cards in a row match even
+        // when one has a longer muscle list.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .bpPanel()
+        .bpCornerMarks()
     }
 
     private func muscleSummary(for split: Split) -> String {
         if split.muscleGroups.count == MuscleGroup.allCases.count {
-            return "Everything"
+            return "All groups"
         }
-        return split.muscleGroups.map(\.displayName).joined(separator: ", ")
+        return split.muscleGroups.map(\.displayName).joined(separator: " · ")
     }
 }
 

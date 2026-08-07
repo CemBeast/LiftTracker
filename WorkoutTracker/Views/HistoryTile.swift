@@ -10,18 +10,18 @@ import SwiftUI
 /// One card in the History grid.
 ///
 /// `action` is optional: pass one and the tile behaves as a button, leave it
-/// nil and it's a read-only stat card. Nothing is wired up yet — the tiles that
-/// will navigate somewhere pass an empty closure for now.
+/// nil and it's a read-only stat card. Only the tappable ones get corner marks,
+/// so the decoration means something — it marks what you can open.
 struct HistoryTile<Content: View>: View {
 
     let title: String
-    let systemImage: String
+    var index: Int?
     var action: (() -> Void)?
     @ViewBuilder var content: Content
 
     var body: some View {
         if let action {
-            Button(action: action) { card }
+            Button(action: action) { card.bpCornerMarks() }
                 .buttonStyle(.plain)
         } else {
             card
@@ -29,24 +29,31 @@ struct HistoryTile<Content: View>: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
+        VStack(alignment: .leading, spacing: BP.Space.sm) {
+            HStack(spacing: BP.Space.xs) {
+                if let index {
+                    Text(String(format: "%02d", index))
+                        .font(BP.Font.micro)
+                        .foregroundStyle(BP.Color.accent.opacity(0.75))
+                }
                 Text(title)
+                    .bpLabel(BP.Color.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: BP.Space.sm)
 
             content
 
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
-        .padding(14)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        // Fills whatever the grid hands it — the grid decides the size, not the
+        // tile. minHeight sets how tall a tile gets when its content is short,
+        // which is what actually drives the height of the whole grid.
+        .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity, alignment: .topLeading)
+        .bpPanel()
         .contentShape(.rect)
     }
 }
@@ -60,13 +67,15 @@ struct TileValue: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value)
-                .font(.title.weight(.semibold))
-                .minimumScaleFactor(0.6)
+                .font(BP.Font.figure)
+                .foregroundStyle(BP.Color.textPrimary)
+                .minimumScaleFactor(0.5)
                 .lineLimit(1)
             if let unit {
                 Text(unit)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .bpLabel(BP.Color.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
         }
     }

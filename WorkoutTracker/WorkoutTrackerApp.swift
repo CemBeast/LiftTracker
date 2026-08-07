@@ -16,6 +16,11 @@ struct WorkoutTrackerApp: App {
         WindowGroup {
             ContentView()
                 .environment(vm)
+                // Every surface is a hard-coded blueprint color, but system
+                // chrome we don't draw — keyboards, sheets, the caret — still
+                // follows the color scheme. Pinning it dark keeps those from
+                // flashing white on a light-mode device.
+                .preferredColorScheme(.dark)
         }
     }
 }

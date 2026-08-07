@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// One editable set inside the active workout.
+/// One editable set inside the active workout, laid out as a numbered readout.
 ///
 /// `activeWorkout` is `private(set)` on the view model, so these text fields
 /// can't bind straight to the model. Each field builds a `Binding` whose setter
@@ -22,15 +22,28 @@ struct SetRow: View {
     @Environment(WorkoutViewModel.self) private var vm
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("\(number)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 18, alignment: .leading)
+        HStack(spacing: BP.Space.sm) {
+            Text(String(format: "%02d", number))
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.accent.opacity(0.7))
+                .frame(width: 22, alignment: .leading)
 
             fields
 
             Spacer(minLength: 0)
+
+            // Replaces swipe-to-delete: this row no longer lives in a `List`,
+            // and an explicit target works the same everywhere it's reused.
+            Button {
+                vm.deleteSet(set.id, fromEntry: entryID)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(BP.Color.textTertiary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -40,31 +53,37 @@ struct SetRow: View {
         case .weighted:
             TextField("0", value: weight, format: .number)
                 .keyboardType(.decimalPad)
-                .frame(width: 62)
-            Text("lb")
-                .foregroundStyle(.secondary)
+                .bpField(width: 62)
+            unit("lb")
             Text("×")
-                .foregroundStyle(.tertiary)
+                .font(BP.Font.body)
+                .foregroundStyle(BP.Color.textTertiary)
             TextField("0", value: reps, format: .number)
                 .keyboardType(.numberPad)
-                .frame(width: 40)
-            Text("reps")
-                .foregroundStyle(.secondary)
+                .bpField(width: 40)
+            unit("reps")
 
         case .bodyweight:
             TextField("0", value: reps, format: .number)
                 .keyboardType(.numberPad)
-                .frame(width: 40)
-            Text("reps")
-                .foregroundStyle(.secondary)
+                .bpField(width: 40)
+            unit("reps")
 
         case .timed:
             TextField("0", value: seconds, format: .number)
                 .keyboardType(.numberPad)
-                .frame(width: 62)
-            Text("seconds")
-                .foregroundStyle(.secondary)
+                .bpField(width: 62)
+            unit("sec")
         }
+    }
+
+    /// Note: this is a modifier rather than a `field(value:)` helper because
+    /// `.number` resolves to a different FormatStyle per numeric type, so it
+    /// can't be passed through a generic `Binding<V: Numeric>`.
+    private func unit(_ text: String) -> some View {
+        Text(text)
+            .bpLabel(BP.Color.textSecondary)
+            .lineLimit(1)
     }
 
     // MARK: - Bindings into the associated values of SetKind
@@ -105,6 +124,33 @@ struct SetRow: View {
         } set: { newValue in
             guard case .timed = set.kind else { return }
             vm.updateSet(set.id, inEntry: entryID, to: .timed(seconds: newValue))
+        }
+    }
+}
+
+/// The same row, read-only — used when looking back at a finished workout.
+///
+/// A separate view rather than a flag on `SetRow`: the editable version needs
+/// the view model and an entry id to write through, and history has neither.
+struct SetReadout: View {
+
+    let number: Int
+    let set: WorkoutSet
+
+    var body: some View {
+        HStack(spacing: BP.Space.sm) {
+            Text(String(format: "%02d", number))
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.accent.opacity(0.7))
+                .frame(width: 22, alignment: .leading)
+
+            Text(set.summary)
+                .font(BP.Font.readout)
+                .foregroundStyle(BP.Color.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+
+            Spacer(minLength: 0)
         }
     }
 }

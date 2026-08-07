@@ -139,6 +139,111 @@ extension ExerciseCategory {
         case .bodyweight: "Bodyweight"
         }
     }
+
+    /// Short tag for dense rows where the full name won't fit.
+    var code: String {
+        switch self {
+        case .weighted:   "WT"
+        case .timed:      "TIME"
+        case .bodyweight: "BW"
+        }
+    }
+}
+
+// MARK: - Totals
+
+extension Collection<ExerciseEntry> {
+
+    /// Weight × reps, summed. Bodyweight and timed sets contribute nothing —
+    /// there's no honest number to add for them.
+    var volume: Double {
+        reduce(0) { total, entry in
+            total + entry.sets.reduce(0) { subtotal, set in
+                if case .weighted(let weight, let reps) = set.kind {
+                    return subtotal + weight * Double(reps)
+                }
+                return subtotal
+            }
+        }
+    }
+
+    var setCount: Int {
+        reduce(0) { $0 + $1.sets.count }
+    }
+}
+
+/// One split's share of your training, with the arc it occupies on the donut.
+struct SplitShare: Identifiable {
+    let split: Split
+    let count: Int
+    let fraction: Double
+    /// Position around the circle, 0...1.
+    let start: CGFloat
+    let end: CGFloat
+
+    var id: Split { split }
+
+    var percentText: String {
+        "\(Int((fraction * 100).rounded()))%"
+    }
+}
+
+extension Collection<Workout> {
+
+    /// Share of sessions per split, largest first, with running arc positions.
+    ///
+    /// Computed once and shared by the History tile and the Split Mix screen so
+    /// the two can't disagree about ordering — which would also mean disagreeing
+    /// about colour, since the shade comes from position in this list.
+    var splitShares: [SplitShare] {
+        guard !isEmpty else { return [] }
+
+        let total = Double(count)
+        let ranked = Dictionary(grouping: self, by: \.split)
+            .map { (split: $0.key, count: $0.value.count) }
+            // Count first, then name, so equal shares don't reshuffle between
+            // launches the way Dictionary ordering otherwise would.
+            .sorted { ($0.count, $1.split.displayName) > ($1.count, $0.split.displayName) }
+
+        var cursor: CGFloat = 0
+        return ranked.map { entry in
+            let fraction = Double(entry.count) / total
+            let end = cursor + CGFloat(fraction)
+            defer { cursor = end }
+            return SplitShare(split: entry.split, count: entry.count,
+                              fraction: fraction, start: cursor, end: end)
+        }
+    }
+}
+
+extension Double {
+
+    /// Volume shortened to fit a stat tile.
+    ///
+    /// `9,450` · `18.5k` · `200k` · `1.5M` · `2.4B`
+    ///
+    /// Exact below 10k, where the precision still means something. Above that
+    /// it steps through units, keeping one decimal only while the number is
+    /// small enough to need it — so it reads `200k`, not `200.0k`.
+    var abbreviatedVolume: String {
+        guard self >= 10_000 else {
+            return formatted(.number.precision(.fractionLength(0)))
+        }
+
+        let units = ["", "k", "M", "B", "T"]
+        var value = self
+        var unit = 0
+
+        // 999.5 rather than 1000: without it, 999,999 would round up and print
+        // as "1,000k" instead of stepping to "1M".
+        while value >= 999.5, unit < units.count - 1 {
+            value /= 1000
+            unit += 1
+        }
+
+        let digits = value < 100 ? 1 : 0
+        return value.formatted(.number.precision(.fractionLength(0...digits))) + units[unit]
+    }
 }
 
 // MARK: - Split composition

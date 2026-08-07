@@ -1,0 +1,73 @@
+//
+//  ExerciseHeader.swift
+//  WorkoutTracker
+//
+//  Created by Cem Beyenal on 8/5/26.
+//
+
+import SwiftUI
+
+/// Tappable row that names an exercise and expands/collapses whatever is
+/// listed under it.
+///
+/// Shared deliberately: the active workout and the history detail screen show
+/// the same thing (an exercise and its sets) and so use the same component. The
+/// only difference is `trailing` — a delete button while logging, nothing when
+/// reading back an old session.
+struct ExerciseHeader<Trailing: View>: View {
+
+    let name: String
+    var detail: String?
+    let isExpanded: Bool
+    let toggle: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: BP.Space.md) {
+            // One button covering marker + name, so the whole left side is the
+            // tap target and `trailing` stays independently tappable.
+            Button(action: toggle) {
+                HStack(alignment: .top, spacing: BP.Space.md) {
+                    // A bracketed +/- rather than a chevron: it's typographic,
+                    // so it sits on the mono baseline with everything else.
+                    Text(isExpanded ? "[-]" : "[+]")
+                        .font(BP.Font.readout)
+                        .foregroundStyle(BP.Color.accent)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(BP.Font.heading)
+                            .textCase(.uppercase)
+                            .tracking(0.8)
+                            .foregroundStyle(BP.Color.textPrimary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+
+                        if let detail {
+                            Text(detail)
+                                .font(BP.Font.micro)
+                                .foregroundStyle(BP.Color.textTertiary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            trailing
+        }
+    }
+}
+
+extension ExerciseHeader where Trailing == EmptyView {
+    init(name: String, detail: String? = nil, isExpanded: Bool, toggle: @escaping () -> Void) {
+        self.init(name: name, detail: detail, isExpanded: isExpanded, toggle: toggle) {
+            EmptyView()
+        }
+    }
+}

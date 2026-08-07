@@ -8,15 +8,37 @@
 import SwiftUI
 
 struct Main: View {
+
+    @State private var tab: AppTab = .workout
+
     var body: some View {
-        TabView {
-            Tab("Workout", systemImage: "figure.strengthtraining.traditional") {
-                WorkoutTabView()
+        // Still a real TabView, just with its own bar hidden: switching with a
+        // plain `switch` would tear down the other screen and lose its state
+        // (which exercises you'd collapsed, how far you'd scrolled). TabView
+        // keeps both alive; BPTabBar only drives the selection.
+        // A VStack rather than `.safeAreaInset(edge: .bottom)` on the TabView:
+        // the inset did not shrink the tab content region, so a screen with its
+        // own bottom bar (the active workout's Discard/Finish) drew underneath
+        // this one. Stacking hands the TabView a region that genuinely ends
+        // where the tab bar starts, and inner insets then sit on top of it.
+        VStack(spacing: 0) {
+            TabView(selection: $tab) {
+                Tab(value: AppTab.workout) {
+                    WorkoutTabView()
+                        .toolbar(.hidden, for: .tabBar)
+                }
+                Tab(value: AppTab.history) {
+                    WorkoutHistoryView()
+                        .toolbar(.hidden, for: .tabBar)
+                }
             }
-            Tab("History", systemImage: "book") {
-                WorkoutHistoryView()
-            }
+
+            BPTabBar(selection: $tab)
         }
+        // The grid is *not* applied here: a NavigationStack paints its own
+        // opaque background over anything behind it, so each screen calls
+        // `.bpScreen()` inside its own stack instead.
+        .tint(BP.Color.accent)
     }
 }
 
