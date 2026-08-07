@@ -32,18 +32,28 @@ struct RecentWorkoutsView: View {
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog(
+        .bpConfirm(
             "Delete this workout?",
+            message: deletionSummary,
+            confirm: "Delete",
+            cancel: "Keep",
             isPresented: .init(get: { pendingDeletion != nil },
-                               set: { if !$0 { pendingDeletion = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) {
-                if let pendingDeletion { vm.delete(pendingDeletion.id) }
-                pendingDeletion = nil
-            }
-            Button("Cancel", role: .cancel) { pendingDeletion = nil }
+                               set: { if !$0 { pendingDeletion = nil } })
+        ) { [target = pendingDeletion] in
+            // Captured, not read: the action runs after the dialog dismisses,
+            // and dismissing is what sets `pendingDeletion` back to nil. Reading
+            // the state here would always find nil and delete nothing.
+            if let target { vm.delete(target.id) }
         }
+    }
+
+    /// "Push · 08.05.26 · 12 sets" — names the session being deleted, since the
+    /// dialog covers the row you tapped and you can't see it any more.
+    private var deletionSummary: String? {
+        guard let pendingDeletion else { return nil }
+        return [pendingDeletion.split.displayName,
+                pendingDeletion.date.bpStamp,
+                "\(pendingDeletion.entries.setCount) sets"].joined(separator: " · ")
     }
 
     private var list: some View {

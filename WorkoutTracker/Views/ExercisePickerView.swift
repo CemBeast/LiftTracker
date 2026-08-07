@@ -178,28 +178,34 @@ struct ExercisePickerView: View {
         .buttonStyle(.plain)
     }
 
+    /// Wrapped in a `ScrollView` for the same reason the list is: both branches
+    /// have to anchor their content to the top, or the screen visibly jumps
+    /// when a search stops matching.
     private var emptyState: some View {
-        VStack(spacing: BP.Space.md) {
-            Text("No Matches")
-                .font(BP.Font.title)
-                .textCase(.uppercase)
-                .foregroundStyle(BP.Color.textSecondary)
+        ScrollView {
+            VStack(spacing: BP.Space.md) {
+                Text("No Matches")
+                    .font(BP.Font.title)
+                    .textCase(.uppercase)
+                    .foregroundStyle(BP.Color.textSecondary)
 
-            Text(showingAll
-                 ? "Nothing in the library matches \"\(searchText)\"."
-                 : "Nothing in a \(split.displayName) muscle group matches.")
-                .font(BP.Font.body)
-                .foregroundStyle(BP.Color.textTertiary)
-                .multilineTextAlignment(.center)
+                Text(showingAll
+                     ? "Nothing in the library matches \"\(searchText)\"."
+                     : "Nothing in a \(split.displayName) muscle group matches.")
+                    .font(BP.Font.body)
+                    .foregroundStyle(BP.Color.textTertiary)
+                    .multilineTextAlignment(.center)
 
-            if !showingAll {
-                Button("Search All Exercises") { showingAll = true }
-                    .buttonStyle(.bp)
-                    .padding(.top, BP.Space.sm)
+                if !showingAll {
+                    Button("Search All Exercises") { showingAll = true }
+                        .buttonStyle(.bp)
+                        .padding(.top, BP.Space.sm)
+                }
             }
+            .padding(BP.Space.xl)
+            .frame(maxWidth: 420)
+            .frame(maxWidth: .infinity)
         }
-        .padding(BP.Space.xl)
-        .frame(maxWidth: 420)
     }
 
     // MARK: - Filtering

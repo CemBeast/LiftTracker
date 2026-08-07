@@ -38,15 +38,14 @@ struct ActiveWorkoutView: View {
             }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
-            .confirmationDialog(
+            .bpConfirm(
                 "Discard this workout?",
-                isPresented: $confirmingCancel,
-                titleVisibility: .visible
+                message: "Everything you've logged in this session will be lost.",
+                confirm: "Discard",
+                cancel: "Keep Logging",
+                isPresented: $confirmingCancel
             ) {
-                Button("Discard Workout", role: .destructive) { vm.cancelWorkout() }
-                Button("Keep Logging", role: .cancel) { }
-            } message: {
-                Text("Everything you've logged in this session will be lost.")
+                vm.cancelWorkout()
             }
         }
     }

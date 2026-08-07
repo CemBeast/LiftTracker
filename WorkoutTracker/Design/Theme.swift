@@ -334,6 +334,11 @@ extension ButtonStyle where Self == BPButtonStyle {
     static var bp: BPButtonStyle { BPButtonStyle() }
     static var bpFilled: BPButtonStyle { BPButtonStyle(filled: true) }
     static var bpDestructive: BPButtonStyle { BPButtonStyle(role: .destructive) }
+    /// Solid red — the committing action in a confirmation, where the
+    /// destructive choice has to be the loudest thing on screen.
+    static var bpDestructiveFilled: BPButtonStyle {
+        BPButtonStyle(role: .destructive, filled: true)
+    }
 }
 
 // MARK: - Preview
