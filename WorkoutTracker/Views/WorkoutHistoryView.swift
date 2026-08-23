@@ -154,7 +154,7 @@ struct WorkoutHistoryView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(Array(splitShares.prefix(3).enumerated()), id: \.element.id) { index, share in
-                        Text("\(share.percentText) \(share.split.displayName)")
+                        Text("\(share.percentText) \(share.split.name)")
                             .font(BP.Font.micro)
                             .foregroundStyle(BP.Color.accentShade(index, of: splitShares.count))
                             .lineLimit(1)

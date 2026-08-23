@@ -15,9 +15,15 @@ import Observation
 
     private static let historyFilename = "workouts.json"
     private static let activeFilename  = "active-workout.json"
+    private static let splitsFilename  = "splits.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
+
+    /// Every split offered on the Start screen, in the order they're shown.
+    /// Built-ins and custom ones live in the same array — nothing distinguishes
+    /// them, which is what makes editing and reordering all of them uniform.
+    private(set) var splits: [Split] = []
 
     /// The workout being logged right now. `nil` means no session in progress —
     /// this single optional drives which screen the Workout tab shows.
@@ -28,6 +34,8 @@ import Observation
         workouts = JSONStore.load([Workout].self, from: Self.historyFilename) ?? []
         // a session left over from a crash or a force-quit
         activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)
+        // no file yet means the user has never touched the list — seed it
+        splits = JSONStore.load([Split].self, from: Self.splitsFilename) ?? Split.builtIns
     }
 
     // MARK: - Persistence
@@ -44,6 +52,24 @@ import Observation
         } else {
             JSONStore.remove(Self.activeFilename)
         }
+    }
+
+    private func saveSplits() {
+        JSONStore.save(splits, to: Self.splitsFilename)
+    }
+
+    // MARK: - Splits
+
+    /// Appends a new split to the end of the list. Groups are stored in
+    /// `MuscleGroup.allCases` order so the exercise picker's sections come out
+    /// in the same anatomical order for every split, custom or built-in.
+    func addSplit(name: String, muscleGroups: Set<MuscleGroup>) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !muscleGroups.isEmpty else { return }
+
+        splits.append(Split(name: trimmed,
+                            muscleGroups: MuscleGroup.allCases.filter(muscleGroups.contains)))
+        saveSplits()
     }
 
     // MARK: - Session lifecycle
@@ -76,9 +102,37 @@ import Observation
 
     // MARK: - Editing the active workout
 
-    func addExercise(_ exercise: Exercise) {
+    func addExercise(_ exercise: Variant) {
         guard activeWorkout != nil else { return }
         activeWorkout?.entries.append(ExerciseEntry(exercise: exercise))
+        saveActive()
+    }
+
+    /// Swap which variant an entry is logging — the barbell was taken, so the
+    /// bench press you started becomes a dumbbell bench press.
+    ///
+    /// The sets stay put unless the *shape* of a set changes with the swap
+    /// (parallel-bar dips to the dip machine, bodyweight lunges to dumbbell
+    /// ones). Then each row is recast, keeping its reps and zeroing the load.
+    /// Rows are never dropped: losing your place mid-session over a change of
+    /// implement would be worse than a couple of numbers to retype.
+    func changeVariant(ofEntry entryID: UUID, to variant: Variant) {
+        guard let i = entryIndex(entryID),
+              let previous = activeWorkout?.entries[i].exercise,
+              previous.id != variant.id
+        else { return }
+
+        activeWorkout?.entries[i].exercise = variant
+
+        // Read into a local first: assigning the mapped result straight back
+        // would read and write `entries[i].sets` in one expression, which traps
+        // on exclusive access.
+        if previous.loading != variant.loading, let sets = activeWorkout?.entries[i].sets {
+            activeWorkout?.entries[i].sets = sets.map {
+                WorkoutSet(id: $0.id, kind: $0.kind.recast(to: variant.loading))
+            }
+        }
+
         saveActive()
     }
 
@@ -123,9 +177,12 @@ import Observation
         workouts.sorted { $0.date > $1.date }
     }
 
-    /// The sets from the last time this exercise was trained, for prefilling a
-    /// new set. Looks at finished workouts only.
-    func lastPerformance(of exercise: Exercise) -> [WorkoutSet]? {
+    /// The sets from the last time this *exact variant* was trained, for
+    /// prefilling a new set. Looks at finished workouts only.
+    ///
+    /// Keyed on the variant rather than the movement on purpose: incline
+    /// dumbbell should never prefill you with what you flat-barbell pressed.
+    func lastPerformance(of exercise: Variant) -> [WorkoutSet]? {
         for workout in recentWorkouts {
             if let entry = workout.entries.first(where: { $0.exercise.id == exercise.id }),
                !entry.sets.isEmpty {

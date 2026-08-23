@@ -13,6 +13,8 @@ struct StartWorkoutView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
 
+    @State private var showingEditor = false
+
     /// Two columns on every iPhone. `.adaptive` with a 150pt minimum lands on
     /// two from an SE through a Pro Max, so the layout never reshuffles between
     /// devices — one shape to design against instead of three.
@@ -22,7 +24,7 @@ struct StartWorkoutView: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: BP.Space.md) {
-                    ForEach(Array(Split.allCases.enumerated()), id: \.element) { index, split in
+                    ForEach(Array(vm.splits.enumerated()), id: \.element.id) { index, split in
                         Button {
                             vm.startWorkout(split: split)
                         } label: {
@@ -34,14 +36,32 @@ struct StartWorkoutView: View {
                 .padding(.horizontal, BP.Space.lg)
                 .padding(.vertical, BP.Space.md)
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                BPHeader(title: "Start", subtitle: "Select a split") {
-                    BPStamp(text: Date.now.bpStamp)
-                }
-            }
+            .safeAreaInset(edge: .top, spacing: 0) { header }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingEditor) {
+                SplitEditorView { name, groups in
+                    vm.addSplit(name: name, muscleGroups: groups)
+                }
+            }
         }
+    }
+
+    /// The add button rides *inside* the pinned header block rather than at the
+    /// top of the scroll content, so it stays reachable once the list of splits
+    /// grows past a screen.
+    private var header: some View {
+        VStack(spacing: BP.Space.md) {
+            BPHeader(title: "Start", subtitle: "Select a split") {
+                BPStamp(text: Date.now.bpStamp)
+            }
+
+            Button("+ Add Split") { showingEditor = true }
+                .buttonStyle(.bp)
+                .padding(.horizontal, BP.Space.lg)
+        }
+        .padding(.bottom, BP.Space.sm)
+        .background(BP.Color.base.opacity(0.97).ignoresSafeArea(edges: .top))
     }
 
     private func card(for split: Split, index: Int) -> some View {
@@ -60,7 +80,7 @@ struct StartWorkoutView: View {
                     .lineLimit(1)
             }
 
-            Text(split.displayName)
+            Text(split.name)
                 .font(BP.Font.heading)
                 .textCase(.uppercase)
                 .tracking(0.8)

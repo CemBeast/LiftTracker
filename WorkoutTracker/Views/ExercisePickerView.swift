@@ -9,19 +9,27 @@ import SwiftUI
 
 /// Sheet for adding an exercise to the active workout.
 ///
+/// Browses *movements*, not variants — 63 rows rather than 588, because
+/// scrolling past "Wide-Grip Decline Smith Machine Bench Press" to find the
+/// plain one is nobody's idea of a picker. Tapping a movement with knobs on it
+/// pushes the configurator; one without any is added on the spot.
+///
 /// Defaults to the muscle groups the split suggests, with an escape hatch to
 /// the full library — the split mapping is a shortcut, not a restriction.
 struct ExercisePickerView: View {
 
     let split: Split
-    /// Exercise ids already in the workout, shown with a check.
-    var alreadyAdded: Set<String> = []
-    let onSelect: (Exercise) -> Void
+    /// Movement ids already in the workout, shown with a check.
+    var addedMovements: Set<String> = []
+    /// Exact variant ids already in the workout, for the configurator's button.
+    var addedVariants: Set<String> = []
+    let onSelect: (Variant) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
     @State private var showingAll = false
+    @State private var configuring: Movement?
 
     var body: some View {
         NavigationStack {
@@ -35,10 +43,20 @@ struct ExercisePickerView: View {
             .safeAreaInset(edge: .top, spacing: 0) { controls }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $configuring) { movement in
+                VariantConfiguratorView(movement: movement, alreadyAdded: addedVariants) { variant in
+                    add(variant)
+                }
+            }
         }
         // Without this the sheet keeps its own system-material backing and the
         // grid stops at the sheet's edge.
         .presentationBackground(BP.Color.base)
+    }
+
+    private func add(_ variant: Variant) {
+        onSelect(variant)
+        dismiss()
     }
 
     // MARK: - Header, search, filter
@@ -89,7 +107,7 @@ struct ExercisePickerView: View {
     /// Two-state segmented control: this split's groups, or the whole library.
     private var scopeToggle: some View {
         HStack(spacing: 0) {
-            segment(title: split.displayName, isActive: !showingAll) { showingAll = false }
+            segment(title: split.name, isActive: !showingAll) { showingAll = false }
             segment(title: "All", isActive: showingAll) { showingAll = true }
         }
         .overlay(
@@ -126,9 +144,9 @@ struct ExercisePickerView: View {
                         // One panel per muscle group, rows divided by faint
                         // rules — reads as a table rather than loose cards.
                         VStack(spacing: 0) {
-                            ForEach(Array(section.exercises.enumerated()), id: \.element.id) { index, exercise in
+                            ForEach(Array(section.matches.enumerated()), id: \.element.movement.id) { index, match in
                                 if index > 0 { BPRule(faint: true) }
-                                row(for: exercise)
+                                row(for: match)
                             }
                         }
                         .bpPanel(padding: 0)
@@ -140,27 +158,45 @@ struct ExercisePickerView: View {
         }
     }
 
-    private func row(for exercise: Exercise) -> some View {
-        let isAdded = alreadyAdded.contains(exercise.id)
+    private func row(for match: Match) -> some View {
+        let movement = match.movement
+        let isAdded = addedMovements.contains(movement.id)
+        let variants = movement.axes.isEmpty ? 0 : movement.variantCount
 
         return Button {
-            onSelect(exercise)
-            dismiss()
+            // Nothing to decide means nothing to ask — skip straight to logging.
+            if variants > 1 {
+                configuring = movement
+            } else {
+                add(movement.defaultVariant)
+            }
         } label: {
             HStack(spacing: BP.Space.sm) {
-                Text(exercise.name)
-                    .font(BP.Font.body)
-                    .foregroundStyle(isAdded ? BP.Color.textTertiary : BP.Color.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(movement.name)
+                        .font(BP.Font.body)
+                        .foregroundStyle(isAdded ? BP.Color.textTertiary : BP.Color.textPrimary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+
+                    // Says why a row you didn't search for is showing: type
+                    // "chin" and Pull-Up appears, labelled with what matched.
+                    if let via = match.matchedVariantName {
+                        Text(via)
+                            .font(BP.Font.micro)
+                            .foregroundStyle(BP.Color.accent.opacity(0.8))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
 
                 Spacer(minLength: BP.Space.sm)
 
                 // weighted is the default assumption; only tag the others
-                if exercise.category != .weighted {
-                    Text(exercise.category.code)
+                if movement.loading != .external {
+                    Text(movement.loading.code)
                         .bpLabel(BP.Color.textTertiary)
                 }
 
@@ -168,6 +204,15 @@ struct ExercisePickerView: View {
                     Text("✓")
                         .font(BP.Font.readout)
                         .foregroundStyle(BP.Color.accent)
+                }
+
+                // A count, not a chevron: it tells you how much is behind the
+                // row as well as that there's somewhere to go.
+                if variants > 1 {
+                    Text("\(variants) ›")
+                        .font(BP.Font.micro)
+                        .foregroundStyle(BP.Color.textTertiary)
+                        .lineLimit(1)
                 }
             }
             .padding(.horizontal, BP.Space.md)
@@ -191,7 +236,7 @@ struct ExercisePickerView: View {
 
                 Text(showingAll
                      ? "Nothing in the library matches \"\(searchText)\"."
-                     : "Nothing in a \(split.displayName) muscle group matches.")
+                     : "Nothing in a \(split.name) muscle group matches.")
                     .font(BP.Font.body)
                     .foregroundStyle(BP.Color.textTertiary)
                     .multilineTextAlignment(.center)
@@ -210,27 +255,76 @@ struct ExercisePickerView: View {
 
     // MARK: - Filtering
 
+    /// A movement that matched, and — when the query hit one of its variants
+    /// rather than its own name — what that variant is called.
+    struct Match {
+        let movement: Movement
+        var matchedVariantName: String?
+    }
+
     private var visibleGroups: [MuscleGroup] {
         showingAll ? MuscleGroup.allCases : split.muscleGroups
     }
 
     /// Grouped in the order the split lists its muscles, with empty groups
     /// dropped so searching doesn't leave a page of bare headers.
-    private var sections: [(group: MuscleGroup, exercises: [Exercise])] {
+    private var sections: [(group: MuscleGroup, matches: [Match])] {
         visibleGroups.compactMap { group in
-            let matches = ExerciseLibrary.all.filter {
-                $0.muscleGroup == group && matchesSearch($0)
-            }
+            let matches = MovementCatalog.all
+                .filter { $0.primary == group }
+                .compactMap { match($0, query: searchText) }
             return matches.isEmpty ? nil : (group, matches)
         }
     }
 
     private var matchCount: Int {
-        sections.reduce(0) { $0 + $1.exercises.count }
+        sections.reduce(0) { $0 + $1.matches.count }
     }
 
-    private func matchesSearch(_ exercise: Exercise) -> Bool {
-        searchText.isEmpty || exercise.name.localizedCaseInsensitiveContains(searchText)
+    /// Matches the movement's own name first, then the names its options
+    /// produce — otherwise a Chin-Up, a Pec Deck, a Hack Squat or a Rack Pull
+    /// would be unfindable, since none of those words appear in the row you'd
+    /// have to already know to tap.
+    func match(_ movement: Movement, query: String) -> Match? {
+        guard !query.isEmpty else { return Match(movement: movement) }
+
+        if movement.name.localizedCaseInsensitiveContains(query) {
+            return Match(movement: movement)
+        }
+
+        for axis in movement.axes {
+            for choice in axis.choices {
+                let hit = choice.naming?.text.localizedCaseInsensitiveContains(query) ?? false
+                    || choice.label.localizedCaseInsensitiveContains(query)
+                guard hit else { continue }
+
+                // Resolve it so the label we show is a name you could actually
+                // log, not the raw option text.
+                let variant = movement.variant([axis.kind: choice.id])
+                return Match(movement: movement, matchedVariantName: variant.name)
+            }
+        }
+
+        return nil
+    }
+}
+
+extension Movement {
+
+    /// How many distinct variants this movement can produce. Shown on the row
+    /// so you know whether tapping opens a decision or just adds the lift.
+    var variantCount: Int {
+        var keys: Set<String> = []
+        var stack: [[AxisKind: String]] = [[:]]
+
+        for axis in axes {
+            stack = stack.flatMap { partial in
+                axis.choices.map { partial.merging([axis.kind: $0.id]) { _, new in new } }
+            }
+        }
+
+        for request in stack { keys.insert(variant(request).id) }
+        return keys.count
     }
 }
 

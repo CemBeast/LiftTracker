@@ -19,6 +19,17 @@ struct SetRow: View {
     let set: WorkoutSet
     let entryID: UUID
 
+    /// Whether this exercise is showing its belt-weight column.
+    ///
+    /// Decided per *entry* rather than per set, and owned by the parent: if one
+    /// set of dips has a 45 on the belt, every row in that panel shows the
+    /// field, even the ones sitting at zero. Otherwise a single unweighted set
+    /// would shunt its reps out of the column the others line up in — and
+    /// columns lining up is the entire point of the monospaced type.
+    let showsAdded: Bool
+    /// Called by `[+WT]`, which opens the column for the whole exercise.
+    let revealAdded: () -> Void
+
     @Environment(WorkoutViewModel.self) private var vm
 
     var body: some View {
@@ -31,6 +42,18 @@ struct SetRow: View {
             fields
 
             Spacer(minLength: 0)
+
+            // Kept out of `fields` and past the spacer so revealing the weight
+            // doesn't shove the reps field sideways.
+            if set.kind.takesAddedWeight && !showsAdded {
+                Button(action: revealAdded) {
+                    Text("[+WT]")
+                        .bpLabel(BP.Color.textTertiary)
+                        .frame(height: 28)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
 
             // Replaces swipe-to-delete: this row no longer lives in a `List`,
             // and an explicit target works the same everywhere it's reused.
@@ -55,25 +78,46 @@ struct SetRow: View {
                 .keyboardType(.decimalPad)
                 .bpField(width: 62)
             unit("lb")
-            Text("×")
-                .font(BP.Font.body)
-                .foregroundStyle(BP.Color.textTertiary)
+            separator("×")
             TextField("0", value: reps, format: .number)
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
 
         case .bodyweight:
+            if showsAdded {
+                addedField
+                separator("×")
+            }
             TextField("0", value: reps, format: .number)
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
 
         case .timed:
+            if showsAdded {
+                addedField
+                separator("·")
+            }
             TextField("0", value: seconds, format: .number)
                 .keyboardType(.numberPad)
                 .bpField(width: 62)
             unit("sec")
+        }
+    }
+
+    /// Belt weight, signed — the same field serves a dip belt and the assisted
+    /// pull-up machine.
+    ///
+    /// `.numbersAndPunctuation` rather than the `.decimalPad` the other fields
+    /// use, because the decimal pad has no minus key and there'd be no way to
+    /// type an assisted set at all.
+    private var addedField: some View {
+        Group {
+            TextField("0", value: added, format: .number.sign(strategy: .always()))
+                .keyboardType(.numbersAndPunctuation)
+                .bpField(width: 58)
+            unit("lb")
         }
     }
 
@@ -84,6 +128,13 @@ struct SetRow: View {
         Text(text)
             .bpLabel(BP.Color.textSecondary)
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    private func separator(_ text: String) -> some View {
+        Text(text)
+            .font(BP.Font.body)
+            .foregroundStyle(BP.Color.textTertiary)
     }
 
     // MARK: - Bindings into the associated values of SetKind
@@ -101,16 +152,16 @@ struct SetRow: View {
     private var reps: Binding<Int> {
         Binding {
             switch set.kind {
-            case .weighted(_, let reps): return reps
-            case .bodyweight(let reps):  return reps
-            case .timed:                 return 0
+            case .weighted(_, let reps):   return reps
+            case .bodyweight(let reps, _): return reps
+            case .timed:                   return 0
             }
         } set: { newValue in
             switch set.kind {
             case .weighted(let weight, _):
                 vm.updateSet(set.id, inEntry: entryID, to: .weighted(weight: weight, reps: newValue))
-            case .bodyweight:
-                vm.updateSet(set.id, inEntry: entryID, to: .bodyweight(reps: newValue))
+            case .bodyweight(_, let added):
+                vm.updateSet(set.id, inEntry: entryID, to: .bodyweight(reps: newValue, added: added))
             case .timed:
                 break   // timed sets have no reps
             }
@@ -119,11 +170,17 @@ struct SetRow: View {
 
     private var seconds: Binding<Double> {
         Binding {
-            if case .timed(let seconds) = set.kind { return seconds }
+            if case .timed(let seconds, _) = set.kind { return seconds }
             return 0
         } set: { newValue in
-            guard case .timed = set.kind else { return }
-            vm.updateSet(set.id, inEntry: entryID, to: .timed(seconds: newValue))
+            guard case .timed(_, let added) = set.kind else { return }
+            vm.updateSet(set.id, inEntry: entryID, to: .timed(seconds: newValue, added: added))
+        }
+    }
+
+    private var added: Binding<Double> {
+        Binding { set.kind.added } set: { newValue in
+            vm.updateSet(set.id, inEntry: entryID, to: set.kind.settingAdded(newValue))
         }
     }
 }

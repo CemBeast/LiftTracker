@@ -101,7 +101,7 @@ struct SplitMixView: View {
                 .fill(BP.Color.accentShade(index, of: shares.count))
                 .frame(width: 10, height: 10)
 
-            Text(share.split.displayName)
+            Text(share.split.name)
                 .font(BP.Font.body)
                 .textCase(.uppercase)
                 .foregroundStyle(BP.Color.textPrimary)

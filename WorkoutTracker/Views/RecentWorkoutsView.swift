@@ -51,7 +51,7 @@ struct RecentWorkoutsView: View {
     /// dialog covers the row you tapped and you can't see it any more.
     private var deletionSummary: String? {
         guard let pendingDeletion else { return nil }
-        return [pendingDeletion.split.displayName,
+        return [pendingDeletion.split.name,
                 pendingDeletion.date.bpStamp,
                 "\(pendingDeletion.entries.setCount) sets"].joined(separator: " · ")
     }
@@ -76,7 +76,7 @@ struct RecentWorkoutsView: View {
     private func row(for workout: Workout) -> some View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
-                Text(workout.split.displayName)
+                Text(workout.split.name)
                     .font(BP.Font.heading)
                     .textCase(.uppercase)
                     .tracking(0.8)

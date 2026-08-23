@@ -19,6 +19,16 @@ struct ActiveWorkoutView: View {
     /// freshly added exercise is open by default without extra bookkeeping.
     @State private var collapsed: Set<UUID> = []
 
+    /// Entries whose belt-weight column has been opened with `[+WT]`.
+    ///
+    /// Held here rather than in `SetRow` so the column is a property of the
+    /// exercise: tap it once on dips and every set in that panel gets the
+    /// field, which is what keeps the reps in a single column.
+    @State private var showingWeight: Set<UUID> = []
+
+    /// The entry whose variant is being swapped, if any.
+    @State private var changingVariant: ExerciseEntry?
+
     var body: some View {
         NavigationStack {
             Group {
@@ -29,10 +39,14 @@ struct ActiveWorkoutView: View {
                         .sheet(isPresented: $showingPicker) {
                             ExercisePickerView(
                                 split: workout.split,
-                                alreadyAdded: Set(workout.entries.map(\.exercise.id))
+                                addedMovements: Set(workout.entries.map(\.exercise.movementID)),
+                                addedVariants: Set(workout.entries.map(\.exercise.id))
                             ) { exercise in
                                 vm.addExercise(exercise)
                             }
+                        }
+                        .sheet(item: $changingVariant) { entry in
+                            variantSwap(for: entry, in: workout)
                         }
                 }
             }
@@ -50,10 +64,49 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    // MARK: - Changing which variant an entry logs
+
+    /// The configurator again, opened on what this entry is already logging.
+    ///
+    /// `alreadyAdded` deliberately excludes this entry's own variant, or the
+    /// screen would open with its button greyed out saying you'd already added
+    /// the thing you're looking at.
+    @ViewBuilder
+    private func variantSwap(for entry: ExerciseEntry, in workout: Workout) -> some View {
+        if let movement = MovementCatalog.movement(id: entry.exercise.movementID) {
+            NavigationStack {
+                VariantConfiguratorView(
+                    movement: movement,
+                    alreadyAdded: Set(workout.entries
+                        .filter { $0.id != entry.id }
+                        .map(\.exercise.id)),
+                    initial: entry.exercise.asRequest,
+                    actionTitle: "Change Exercise",
+                    // Only warn when there's something to lose.
+                    currentLoading: entry.sets.isEmpty ? nil : entry.exercise.loading
+                ) { variant in
+                    vm.changeVariant(ofEntry: entry.id, to: variant)
+                    changingVariant = nil
+                }
+            }
+            .presentationBackground(BP.Color.base)
+        }
+    }
+
+    /// Only offered when there's a decision behind it — a movement we still
+    /// recognise, with more than one variant. A legacy entry whose id predates
+    /// the catalog has no movement to configure.
+    private func swappableMovement(for entry: ExerciseEntry) -> Movement? {
+        guard let movement = MovementCatalog.movement(id: entry.exercise.movementID),
+              movement.variantCount > 1
+        else { return nil }
+        return movement
+    }
+
     // MARK: - Header
 
     private func header(for workout: Workout) -> some View {
-        BPHeader(title: workout.split.displayName, subtitle: readout(for: workout)) {
+        BPHeader(title: workout.split.name, subtitle: readout(for: workout)) {
             BPStamp(text: workout.date.bpStamp)
         }
     }
@@ -102,23 +155,49 @@ struct ActiveWorkoutView: View {
                 isExpanded: isExpanded,
                 toggle: { toggle(entry.id, isExpanded: isExpanded) }
             ) {
-                Button {
-                    vm.removeEntry(entry.id)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12))
-                        .foregroundStyle(BP.Color.danger.opacity(0.8))
-                        .frame(width: 28, height: 28)
-                        .contentShape(.rect)
+                HStack(spacing: 0) {
+                    // Swap which version you're logging without losing the sets
+                    // — the bar was taken, so this becomes a dumbbell press.
+                    if swappableMovement(for: entry) != nil {
+                        Button {
+                            changingVariant = entry
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 12))
+                                .foregroundStyle(BP.Color.accent.opacity(0.8))
+                                .frame(width: 28, height: 28)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        vm.removeEntry(entry.id)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 12))
+                            .foregroundStyle(BP.Color.danger.opacity(0.8))
+                            .frame(width: 28, height: 28)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
 
             if isExpanded {
                 BPRule(faint: true)
 
+                let showsWeight = showsWeightColumn(for: entry)
+
                 ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in
-                    SetRow(number: index + 1, set: set, entryID: entry.id)
+                    SetRow(number: index + 1, set: set, entryID: entry.id,
+                           showsAdded: showsWeight) {
+                        // Discarded: `insert` returns a tuple, which the
+                        // animation closure would otherwise try to return.
+                        withAnimation(.snappy(duration: 0.2)) {
+                            _ = showingWeight.insert(entry.id)
+                        }
+                    }
                 }
 
                 Button("+ Set") { addSet(to: entry) }
@@ -166,6 +245,13 @@ struct ActiveWorkoutView: View {
         .background(BP.Color.base.opacity(0.97))
     }
 
+    /// Open once you've asked for it, and open on its own the moment any set
+    /// carries a load — so an entry prefilled from last time's +45 comes back
+    /// already showing the field rather than hiding the number it just copied.
+    private func showsWeightColumn(for entry: ExerciseEntry) -> Bool {
+        showingWeight.contains(entry.id) || entry.sets.contains { $0.kind.added != 0 }
+    }
+
     private func toggle(_ id: UUID, isExpanded: Bool) {
         withAnimation(.snappy(duration: 0.2)) {
             if isExpanded {
@@ -186,8 +272,8 @@ struct ActiveWorkoutView: View {
         } else if let openingSet = vm.lastPerformance(of: entry.exercise)?.first {
             vm.addSet(openingSet.kind, toEntry: entry.id)
         } else {
-            switch entry.exercise.category {
-            case .weighted:   vm.addSet(.weighted(weight: 0, reps: 0), toEntry: entry.id)
+            switch entry.exercise.loading {
+            case .external:   vm.addSet(.weighted(weight: 0, reps: 0), toEntry: entry.id)
             case .bodyweight: vm.addSet(.bodyweight(reps: 0), toEntry: entry.id)
             case .timed:      vm.addSet(.timed(seconds: 0), toEntry: entry.id)
             }
@@ -195,7 +281,7 @@ struct ActiveWorkoutView: View {
     }
 
     /// "Last: 135 lb × 8 · 135 lb × 8" under the exercise name.
-    private func lastPerformanceSummary(for exercise: Exercise) -> String? {
+    private func lastPerformanceSummary(for exercise: Variant) -> String? {
         guard let sets = vm.lastPerformance(of: exercise) else { return nil }
         return "Last: " + sets.map(\.summary).joined(separator: " · ")
     }

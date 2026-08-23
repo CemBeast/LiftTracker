@@ -35,7 +35,7 @@ struct WorkoutDetailView: View {
             .padding(.vertical, BP.Space.md)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: workout.split.displayName,
+            BPHeader(title: workout.split.name,
                      subtitle: subtitle,
                      onBack: { dismiss() }) {
                 BPStamp(text: workout.date.bpStamp)

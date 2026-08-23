@@ -1,0 +1,1514 @@
+//
+//  MovementCatalog.swift
+//  WorkoutTracker
+//
+//  Created by Cem Beyenal on 8/22/26.
+//
+
+import Foundation
+
+// MARK: - Movement catalog
+//
+// The built-in lifts — 56 movements standing in for several thousand variants.
+// Ids are permanent: renaming a movement or relabelling an option is free, but
+// changing an `id` — a movement's or a `Choice`'s — orphans every workout that
+// already logged it.
+//
+// Four rules for adding to this file, all about keeping variants honest:
+//
+//  * Declare an axis only when the movement really has that knob. Bench press
+//    has no `attachment`, which is what makes "rope bench press" unspellable
+//    rather than merely discouraged.
+//  * Declare axes in gate order — a `Gate` may only name an axis above it.
+//    `gatesPointBackwards` fails the build if one doesn't.
+//  * `choices[0]` is the default and is what gets omitted from the variant key.
+//    Reordering an axis's options renames every key under it.
+//  * A default option may still contribute to the name. Curls default to a
+//    barbell *and* say so, because "Bicep Curl" alone wouldn't tell you which.
+//
+// Note what is deliberately absent: there's no "weighted" or "assisted" option
+// anywhere. A weighted pull-up is a pull-up with +45 on the set, and an assisted
+// one is −60. Load belongs on the set, not the variant, or every belted rep
+// would fork its own progression history.
+
+enum MovementCatalog {
+
+    static func movement(id: String) -> Movement? {
+        byID[id]
+    }
+
+    private static let byID: [String: Movement] =
+        Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+
+    /// Everything, re-grouped into `MuscleGroup.allCases` order so the picker
+    /// gets the same anatomical ordering it already uses for splits.
+    ///
+    /// The arrays below are authored by body part instead — chest, back, arms —
+    /// because that's how you think when you're adding a lift. This sorts them
+    /// without disturbing the order within a group.
+    static let all: [Movement] = {
+        let authored = chest + back + traps + shoulders + arms + core + legs
+        return MuscleGroup.allCases.flatMap { group in
+            authored.filter { $0.primary == group }
+        }
+    }()
+
+    // MARK: - Chest
+
+    static let chest: [Movement] = [benchPress, chestFly, cableCrossover, pushUp, dips]
+
+    /// Width is gated to the bar: dumbbells have no fixed hand spacing, and a
+    /// machine's handles are where they are. (The close-grip *dumbbell* press
+    /// lifters do is the squeeze press — a different movement, not this one.)
+    static let benchPress = Movement(
+        id: "bench-press",
+        name: "Bench Press",
+        primary: .chest,
+        secondary: [.frontDeltoids, .triceps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+            ]),
+            Axis(.angle, [
+                Choice("flat",    "Flat"),
+                Choice("incline", "Incline", naming: .angle("Incline")),
+                Choice("decline", "Decline", naming: .angle("Decline")),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("close", "Close",
+                       naming: .width("Close-Grip"),
+                       gates: [Gate(.equipment, "barbell", "smith")],
+                       addsMuscles: [.triceps]),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.equipment, "barbell", "smith")]),
+            ]),
+        ]
+    )
+
+    /// A pec deck is its own name, so the machine option renames the movement
+    /// outright and its angle axis gates away — the seat is where it is.
+    static let chestFly = Movement(
+        id: "chest-fly",
+        name: "Chest Fly",
+        primary: .chest,
+        secondary: [.frontDeltoids],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("machine",  "Machine",  naming: .whole("Pec Deck")),
+            ]),
+            Axis(.angle, [
+                Choice("flat", "Flat", gates: [Gate(.equipment, "dumbbell", "cable")]),
+                Choice("incline", "Incline",
+                       naming: .angle("Incline"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+                Choice("decline", "Decline",
+                       naming: .angle("Decline"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+            ]),
+        ]
+    )
+
+    /// Its own movement rather than `chest-fly` on a cable, because to anyone
+    /// who lifts they aren't the same thing: a fly is done lying on a bench
+    /// through a fixed arc, a crossover standing with the stack behind you. The
+    /// `position` axis is the height the cables are set to.
+    static let cableCrossover = Movement(
+        id: "cable-crossover",
+        name: "Cable Crossover",
+        primary: .chest,
+        secondary: [.frontDeltoids],
+        loading: .external,
+        axes: [
+            Axis(.position, [
+                Choice("mid",  "Mid"),
+                Choice("high", "High", naming: .pos("High")),   // high-to-low
+                Choice("low",  "Low",  naming: .pos("Low")),    // low-to-high
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm", naming: .side("Single-Arm")),
+            ]),
+        ]
+    )
+
+    static let pushUp = Movement(
+        id: "push-up",
+        name: "Push-Up",
+        primary: .chest,
+        secondary: [.frontDeltoids, .triceps, .core],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("floor", "Floor"),
+                Choice("rings", "Rings", naming: .suffix("Rings")),
+            ]),
+            Axis(.angle, [
+                Choice("standard", "Standard"),
+                // Hands elevated / feet elevated, named the way a bench is.
+                Choice("incline", "Incline",
+                       naming: .angle("Incline"), gates: [Gate(.equipment, "floor")]),
+                Choice("decline", "Decline",
+                       naming: .angle("Decline"), gates: [Gate(.equipment, "floor")]),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("close", "Close",
+                       naming: .whole("Diamond Push-Up"),
+                       gates: [Gate(.equipment, "floor")],
+                       addsMuscles: [.triceps]),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"), gates: [Gate(.equipment, "floor")]),
+            ]),
+        ]
+    )
+
+    /// Bodyweight by default, but a dip machine is a stack you press — one of
+    /// the few places an option overrides the movement's `loading`.
+    static let dips = Movement(
+        id: "dips",
+        name: "Dips",
+        primary: .chest,
+        secondary: [.triceps, .frontDeltoids],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("parallel-bars", "Parallel Bars"),
+                Choice("rings", "Rings", naming: .suffix("Rings")),
+                Choice("machine", "Machine",
+                       naming: .equip("Machine"), loading: .external),
+            ]),
+        ]
+    )
+
+    // MARK: - Back
+
+    static let back: [Movement] = [latPulldown, pullUp, seatedCableRow, bentOverRow,
+                                   invertedRow, pullover, straightArmPulldown, backExtension]
+
+    /// The worked example for gating. A rope or a V-bar forces your palms to
+    /// face each other, so both are offered only under a neutral grip — and a
+    /// lat bar or straight bar can't be held neutral, so they're offered only
+    /// under the other two. Width then hangs off the attachment, because you can
+    /// only choose your spacing on a bar.
+    static let latPulldown = Movement(
+        id: "lat-pulldown",
+        name: "Lat Pulldown",
+        primary: .lats,
+        secondary: [.biceps, .rearDeltoids],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("cable",   "Cable"),
+                Choice("machine", "Machine", naming: .equip("Machine")),
+            ]),
+            Axis(.grip, [
+                Choice("pronated",  "Overhand"),
+                Choice("supinated", "Underhand",
+                       naming: .suffix("Underhand"), addsMuscles: [.biceps]),
+                Choice("neutral",   "Neutral", naming: .suffix("Neutral-Grip")),
+            ]),
+            Axis(.attachment, [
+                Choice("lat-bar", "Lat Bar",
+                       gates: [Gate(.equipment, "cable"),
+                               Gate(.grip, "pronated", "supinated")]),
+                Choice("straight-bar", "Straight Bar",
+                       naming: .suffix("Straight Bar"),
+                       gates: [Gate(.equipment, "cable"),
+                               Gate(.grip, "pronated", "supinated")]),
+                Choice("v-bar", "V-Bar",
+                       naming: .suffix("V-Bar"),
+                       gates: [Gate(.equipment, "cable"), Gate(.grip, "neutral")]),
+                Choice("rope", "Rope",
+                       naming: .suffix("Rope"),
+                       gates: [Gate(.equipment, "cable"), Gate(.grip, "neutral")]),
+                Choice("d-handle", "D-Handle",
+                       naming: .suffix("D-Handle"),
+                       gates: [Gate(.equipment, "cable")]),
+            ]),
+            Axis(.position, [
+                Choice("front", "Front"),
+                Choice("behind-neck", "Behind Neck",
+                       naming: .suffix("Behind the Neck"),
+                       gates: [Gate(.grip, "pronated"),
+                               Gate(.attachment, "lat-bar", "straight-bar")]),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.attachment, "lat-bar", "straight-bar")]),
+                Choice("close", "Close",
+                       naming: .width("Close-Grip"),
+                       gates: [Gate(.attachment, "lat-bar", "straight-bar")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.attachment, "d-handle")]),
+            ]),
+        ]
+    )
+
+    /// A supinated pull-up isn't a "Pull-Up (Underhand)" to anyone who lifts —
+    /// it's a Chin-Up. That's what `Naming.whole` is for, and prefixes still
+    /// apply on top, so the close-grip version reads "Close-Grip Chin-Up".
+    static let pullUp = Movement(
+        id: "pull-up",
+        name: "Pull-Up",
+        primary: .lats,
+        secondary: [.biceps, .forearms],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bar",   "Bar"),
+                Choice("rings", "Rings", naming: .suffix("Rings")),
+            ]),
+            Axis(.grip, [
+                Choice("pronated",  "Overhand"),
+                Choice("supinated", "Underhand",
+                       naming: .whole("Chin-Up"), addsMuscles: [.biceps]),
+                Choice("neutral",   "Neutral", naming: .suffix("Neutral-Grip")),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                // Rings rotate and neutral handles are fixed, so spacing is only
+                // yours to choose on a bar.
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.equipment, "bar"), Gate(.grip, "pronated")]),
+                Choice("close", "Close",
+                       naming: .width("Close-Grip"),
+                       gates: [Gate(.equipment, "bar"),
+                               Gate(.grip, "pronated", "supinated")]),
+            ]),
+        ]
+    )
+
+    /// Defaults to the V-bar because that's what's clipped on when you sit down
+    /// at one — so the plain "Seated Cable Row" is the close, neutral row people
+    /// mean by the name.
+    static let seatedCableRow = Movement(
+        id: "seated-cable-row",
+        name: "Seated Cable Row",
+        primary: .lats,
+        secondary: [.biceps, .rearDeltoids, .traps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("cable",   "Cable"),
+                Choice("machine", "Machine", naming: .equip("Machine")),
+            ]),
+            Axis(.grip, [
+                Choice("neutral",   "Neutral"),
+                Choice("pronated",  "Overhand", naming: .suffix("Overhand")),
+                Choice("supinated", "Underhand",
+                       naming: .suffix("Underhand"), addsMuscles: [.biceps]),
+            ]),
+            Axis(.attachment, [
+                Choice("v-bar", "V-Bar",
+                       gates: [Gate(.equipment, "cable"), Gate(.grip, "neutral")]),
+                Choice("lat-bar", "Wide Bar",
+                       gates: [Gate(.equipment, "cable"),
+                               Gate(.grip, "pronated", "supinated")]),
+                Choice("straight-bar", "Straight Bar",
+                       naming: .suffix("Straight Bar"),
+                       gates: [Gate(.equipment, "cable"),
+                               Gate(.grip, "pronated", "supinated")]),
+                Choice("rope", "Rope",
+                       naming: .suffix("Rope"),
+                       gates: [Gate(.equipment, "cable"), Gate(.grip, "neutral")]),
+                Choice("d-handle", "D-Handle",
+                       naming: .suffix("D-Handle"),
+                       gates: [Gate(.equipment, "cable")]),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.attachment, "lat-bar", "straight-bar")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.attachment, "d-handle")]),
+            ]),
+        ]
+    )
+
+    static let bentOverRow = Movement(
+        id: "bent-over-row",
+        name: "Bent-Over Row",
+        primary: .lats,
+        secondary: [.biceps, .rearDeltoids, .traps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("t-bar",    "T-Bar",    naming: .whole("T-Bar Row")),
+                Choice("landmine", "Landmine", naming: .equip("Landmine")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+            ]),
+            Axis(.grip, [
+                Choice("pronated", "Overhand"),
+                // The underhand barbell row — a Yates row to anyone who'd know.
+                Choice("supinated", "Underhand",
+                       naming: .width("Underhand"),
+                       gates: [Gate(.equipment, "barbell", "smith")],
+                       addsMuscles: [.biceps]),
+                Choice("neutral", "Neutral",
+                       naming: .suffix("Neutral-Grip"),
+                       gates: [Gate(.equipment, "dumbbell", "t-bar", "landmine", "machine")]),
+            ]),
+            Axis(.angle, [
+                Choice("bent-over", "Bent-Over"),
+                // Barbell is in here for the seal row — same lift, face down on
+                // a raised bench, and the reason it's not its own movement is
+                // that it shares a progression with the rest of these.
+                Choice("chest-supported", "Chest-Supported",
+                       naming: .angle("Chest-Supported"),
+                       gates: [Gate(.equipment, "barbell", "dumbbell", "t-bar", "machine")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "landmine", "machine")]),
+            ]),
+        ]
+    )
+
+    static let invertedRow = Movement(
+        id: "inverted-row",
+        name: "Inverted Row",
+        primary: .lats,
+        secondary: [.biceps, .rearDeltoids, .core],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell", "Barbell"),
+                Choice("rings",   "Rings", naming: .suffix("Rings")),
+                Choice("smith",   "Smith", naming: .equip("Smith Machine")),
+            ]),
+            Axis(.grip, [
+                Choice("pronated",  "Overhand"),
+                Choice("supinated", "Underhand",
+                       naming: .suffix("Underhand"), addsMuscles: [.biceps]),
+                Choice("neutral", "Neutral",
+                       naming: .suffix("Neutral-Grip"), gates: [Gate(.equipment, "rings")]),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.equipment, "barbell", "smith")]),
+            ]),
+        ]
+    )
+
+    static let pullover = Movement(
+        id: "pullover",
+        name: "Pullover",
+        primary: .lats,
+        secondary: [.chest, .triceps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+            ]),
+        ]
+    )
+
+    static let straightArmPulldown = Movement(
+        id: "straight-arm-pulldown",
+        name: "Straight-Arm Pulldown",
+        primary: .lats,
+        secondary: [.triceps, .core],
+        loading: .external,
+        axes: [
+            Axis(.attachment, [
+                Choice("straight-bar", "Straight Bar"),
+                Choice("rope", "Rope", naming: .suffix("Rope")),
+                Choice("ez-bar", "EZ-Bar", naming: .suffix("EZ-Bar")),
+            ]),
+        ]
+    )
+
+    /// Filed under Back because that's where you'd look for it — `MuscleGroup`
+    /// has no erectors, and `.lats` is the group the UI already calls "Back".
+    /// Bodyweight by default, which is the point: this is one of the lifts you
+    /// load by hugging a plate.
+    static let backExtension = Movement(
+        id: "back-extension",
+        name: "Back Extension",
+        primary: .lats,
+        secondary: [.glutes, .hamstrings],
+        loading: .bodyweight,
+        axes: [
+            Axis(.angle, [
+                Choice("angled", "45°"),
+                Choice("horizontal", "Horizontal", naming: .angle("Horizontal")),
+            ]),
+        ]
+    )
+
+    // MARK: - Traps
+
+    static let traps: [Movement] = [shrug, uprightRow]
+
+    static let shrug = Movement(
+        id: "shrug",
+        name: "Shrug",
+        primary: .traps,
+        secondary: [.forearms],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("trap-bar", "Trap Bar", naming: .equip("Trap Bar")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+            ]),
+            Axis(.position, [
+                Choice("front", "Front"),
+                Choice("behind-back", "Behind Back",
+                       naming: .suffix("Behind the Back"),
+                       gates: [Gate(.equipment, "barbell", "smith")]),
+            ]),
+        ]
+    )
+
+    static let uprightRow = Movement(
+        id: "upright-row",
+        name: "Upright Row",
+        primary: .traps,
+        secondary: [.sideDeltoids, .biceps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("ez-bar",   "EZ-Bar",   naming: .equip("EZ-Bar")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+            ]),
+            Axis(.width, [
+                Choice("standard", "Standard"),
+                Choice("wide", "Wide",
+                       naming: .width("Wide-Grip"),
+                       gates: [Gate(.equipment, "barbell", "ez-bar", "cable", "smith")]),
+                Choice("close", "Close",
+                       naming: .width("Close-Grip"),
+                       gates: [Gate(.equipment, "barbell", "ez-bar", "cable", "smith")]),
+            ]),
+        ]
+    )
+
+    // MARK: - Shoulders
+
+    static let shoulders: [Movement] = [overheadPress, arnoldPress, frontRaise,
+                                        lateralRaise, facePull, rearDeltFly]
+
+    /// Single-arm and alternating need a load per hand, so both are gated to the
+    /// implements you hold one of. A machine has no standing option, so picking
+    /// it resolves the angle for you.
+    static let overheadPress = Movement(
+        id: "overhead-press",
+        name: "Overhead Press",
+        primary: .frontDeltoids,
+        secondary: [.sideDeltoids, .triceps, .traps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",    "Barbell"),
+                Choice("dumbbell",   "Dumbbell",   naming: .equip("Dumbbell")),
+                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
+                Choice("smith",      "Smith",      naming: .equip("Smith Machine")),
+                Choice("machine",    "Machine",    naming: .equip("Machine")),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing",
+                       gates: [Gate(.equipment, "barbell", "dumbbell", "kettlebell", "smith")]),
+                Choice("seated", "Seated", naming: .angle("Seated")),
+            ]),
+            Axis(.position, [
+                Choice("front", "Front"),
+                Choice("behind-neck", "Behind Neck",
+                       naming: .suffix("Behind the Neck"),
+                       gates: [Gate(.equipment, "barbell", "smith")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "kettlebell")]),
+                Choice("alternating", "Alternating",
+                       naming: .side("Alternating"),
+                       gates: [Gate(.equipment, "dumbbell", "kettlebell")]),
+            ]),
+        ]
+    )
+
+    static let arnoldPress = Movement(
+        id: "arnold-press",
+        name: "Arnold Press",
+        primary: .frontDeltoids,
+        secondary: [.sideDeltoids, .triceps],
+        loading: .external,
+        axes: [
+            Axis(.angle, [
+                Choice("seated",   "Seated"),
+                Choice("standing", "Standing", naming: .angle("Standing")),
+            ]),
+        ]
+    )
+
+    static let frontRaise = Movement(
+        id: "front-raise",
+        name: "Front Raise",
+        primary: .frontDeltoids,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+                Choice("plate",    "Plate",    naming: .equip("Plate")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+                Choice("alternating", "Alternating",
+                       naming: .side("Alternating"),
+                       gates: [Gate(.equipment, "dumbbell")]),
+            ]),
+        ]
+    )
+
+    static let lateralRaise = Movement(
+        id: "lateral-raise",
+        name: "Lateral Raise",
+        primary: .sideDeltoids,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing"),
+                Choice("seated", "Seated",
+                       naming: .angle("Seated"), gates: [Gate(.equipment, "dumbbell")]),
+                // Hanging off an upright to lengthen the bottom of the range.
+                Choice("leaning", "Leaning",
+                       naming: .angle("Leaning"), gates: [Gate(.equipment, "cable")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+            ]),
+        ]
+    )
+
+    static let facePull = Movement(
+        id: "face-pull",
+        name: "Face Pull",
+        primary: .rearDeltoids,
+        secondary: [.traps, .sideDeltoids],
+        loading: .external,
+        axes: [
+            Axis(.attachment, [
+                Choice("rope", "Rope"),
+                Choice("straight-bar", "Straight Bar", naming: .suffix("Straight Bar")),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing"),
+                Choice("seated",   "Seated",   naming: .angle("Seated")),
+                Choice("kneeling", "Kneeling", naming: .angle("Kneeling")),
+            ]),
+        ]
+    )
+
+    static let rearDeltFly = Movement(
+        id: "rear-delt-fly",
+        name: "Rear Delt Fly",
+        primary: .rearDeltoids,
+        secondary: [.traps],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("machine",  "Machine",  naming: .whole("Reverse Pec Deck")),
+            ]),
+            Axis(.angle, [
+                Choice("bent-over", "Bent-Over",
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+                Choice("chest-supported", "Chest-Supported",
+                       naming: .angle("Chest-Supported"),
+                       gates: [Gate(.equipment, "dumbbell")]),
+                Choice("seated", "Seated",
+                       naming: .angle("Seated"), gates: [Gate(.equipment, "dumbbell")]),
+            ]),
+        ]
+    )
+
+    // MARK: - Arms
+
+    static let arms: [Movement] = [bicepsCurl, concentrationCurl,
+                                   tricepPushdown, overheadTricepExtension, skullCrusher,
+                                   tricepKickback, benchDip,
+                                   wristCurl, deadHang, farmersCarry]
+
+    /// The default option here isn't silent: "Bicep Curl" on its own wouldn't
+    /// say which implement, so barbell names itself and still costs nothing in
+    /// the key. A neutral grip renames the whole thing to a hammer curl, and a
+    /// pronated one to a reverse curl — nobody calls them anything else.
+    static let bicepsCurl = Movement(
+        id: "biceps-curl",
+        name: "Bicep Curl",
+        primary: .biceps,
+        secondary: [.forearms],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("ez-bar",   "EZ-Bar",   naming: .equip("EZ-Bar")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+            ]),
+            Axis(.grip, [
+                Choice("supinated", "Underhand"),
+                Choice("neutral", "Neutral",
+                       naming: .whole("Hammer Curl"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")],
+                       addsMuscles: [.forearms]),
+                Choice("pronated", "Overhand",
+                       naming: .whole("Reverse Curl"),
+                       gates: [Gate(.equipment, "barbell", "ez-bar", "cable", "dumbbell")],
+                       addsMuscles: [.forearms]),
+                // Supinate up, pronate down. Only possible with a free hand.
+                Choice("rotating", "Rotating",
+                       naming: .whole("Zottman Curl"),
+                       gates: [Gate(.equipment, "dumbbell")],
+                       addsMuscles: [.forearms]),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing"),
+                Choice("preacher", "Preacher",
+                       naming: .angle("Preacher"),
+                       gates: [Gate(.equipment, "barbell", "dumbbell", "ez-bar", "machine")]),
+                Choice("incline", "Incline",
+                       naming: .angle("Incline"), gates: [Gate(.equipment, "dumbbell")]),
+                Choice("seated", "Seated",
+                       naming: .angle("Seated"),
+                       gates: [Gate(.equipment, "dumbbell", "machine")]),
+                Choice("spider", "Spider",
+                       naming: .angle("Spider"),
+                       gates: [Gate(.equipment, "barbell", "dumbbell", "ez-bar", "cable")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+                Choice("alternating", "Alternating",
+                       naming: .side("Alternating"),
+                       gates: [Gate(.equipment, "dumbbell")]),
+            ]),
+        ]
+    )
+
+    /// Its own movement rather than a curl variant: it's single-arm and braced
+    /// against your thigh by definition, so there'd be nothing left to choose.
+    static let concentrationCurl = Movement(
+        id: "concentration-curl",
+        name: "Concentration Curl",
+        primary: .biceps,
+        secondary: [.forearms],
+        loading: .external
+    )
+
+    static let tricepPushdown = Movement(
+        id: "tricep-pushdown",
+        name: "Tricep Pushdown",
+        primary: .triceps,
+        loading: .external,
+        axes: [
+            Axis(.attachment, [
+                Choice("straight-bar", "Straight Bar"),
+                Choice("rope",     "Rope",     naming: .suffix("Rope")),
+                Choice("v-bar",    "V-Bar",    naming: .suffix("V-Bar")),
+                Choice("ez-bar",   "EZ-Bar",   naming: .suffix("EZ-Bar")),
+                Choice("d-handle", "D-Handle", naming: .suffix("D-Handle")),
+            ]),
+            Axis(.grip, [
+                Choice("pronated", "Overhand"),
+                Choice("supinated", "Underhand",
+                       naming: .suffix("Underhand"),
+                       gates: [Gate(.attachment, "straight-bar", "ez-bar", "d-handle")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.attachment, "d-handle")]),
+            ]),
+        ]
+    )
+
+    static let overheadTricepExtension = Movement(
+        id: "overhead-tricep-extension",
+        name: "Overhead Tricep Extension",
+        primary: .triceps,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+                Choice("ez-bar",   "EZ-Bar",   naming: .equip("EZ-Bar")),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+            ]),
+            Axis(.attachment, [
+                Choice("rope", "Rope", gates: [Gate(.equipment, "cable")]),
+                Choice("straight-bar", "Straight Bar",
+                       naming: .suffix("Straight Bar"), gates: [Gate(.equipment, "cable")]),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing"),
+                Choice("seated",   "Seated", naming: .angle("Seated")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+            ]),
+        ]
+    )
+
+    static let skullCrusher = Movement(
+        id: "skull-crusher",
+        name: "Skull Crusher",
+        primary: .triceps,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("ez-bar",   "EZ-Bar",   naming: .equip("EZ-Bar")),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+            ]),
+            Axis(.angle, [
+                Choice("flat",    "Flat"),
+                Choice("incline", "Incline", naming: .angle("Incline")),
+                Choice("decline", "Decline", naming: .angle("Decline")),
+            ]),
+        ]
+    )
+
+    static let tricepKickback = Movement(
+        id: "tricep-kickback",
+        name: "Tricep Kickback",
+        primary: .triceps,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm", naming: .side("Single-Arm")),
+            ]),
+        ]
+    )
+
+    static let benchDip = Movement(
+        id: "bench-dip",
+        name: "Bench Dip",
+        primary: .triceps,
+        secondary: [.frontDeltoids],
+        loading: .bodyweight,
+        axes: [
+            Axis(.angle, [
+                Choice("feet-flat", "Feet Flat"),
+                Choice("feet-elevated", "Feet Elevated", naming: .angle("Feet-Elevated")),
+            ]),
+        ]
+    )
+
+    static let wristCurl = Movement(
+        id: "wrist-curl",
+        name: "Wrist Curl",
+        primary: .forearms,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell")),
+                Choice("ez-bar",   "EZ-Bar",   naming: .equip("EZ-Bar")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+            ]),
+            Axis(.grip, [
+                Choice("supinated", "Underhand"),
+                Choice("pronated",  "Overhand", naming: .whole("Reverse Wrist Curl")),
+            ]),
+            Axis(.angle, [
+                Choice("seated",   "Seated"),
+                Choice("standing", "Standing", naming: .angle("Standing")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Arm",
+                       naming: .side("Single-Arm"),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
+            ]),
+        ]
+    )
+
+    static let deadHang = Movement(
+        id: "dead-hang",
+        name: "Dead Hang",
+        primary: .forearms,
+        secondary: [.lats],
+        loading: .timed,
+        axes: [
+            Axis(.equipment, [
+                Choice("bar",   "Bar"),
+                Choice("rings", "Rings", naming: .suffix("Rings")),
+                Choice("towel", "Towel", naming: .equip("Towel")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "One-Arm", naming: .side("One-Arm")),
+            ]),
+        ]
+    )
+
+    static let farmersCarry = Movement(
+        id: "farmers-carry",
+        name: "Farmer's Carry",
+        primary: .forearms,
+        secondary: [.traps, .core],
+        loading: .timed,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell",   "Dumbbell",   naming: .equip("Dumbbell")),
+                Choice("trap-bar",   "Trap Bar",   naming: .equip("Trap Bar")),
+                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "One Side",
+                       naming: .whole("Suitcase Carry"),
+                       gates: [Gate(.equipment, "dumbbell", "kettlebell")]),
+            ]),
+        ]
+    )
+
+    // MARK: - Core
+
+    static let core: [Movement] = [plank, hangingLegRaise, lyingLegRaise, cableCrunch,
+                                   crunch, sitUp, russianTwist, abWheelRollout,
+                                   cableWoodchopper, sideBend]
+
+    static let plank = Movement(
+        id: "plank",
+        name: "Plank",
+        primary: .core,
+        secondary: [.frontDeltoids],
+        loading: .timed,
+        axes: [
+            Axis(.angle, [
+                Choice("forearm", "Forearm"),
+                Choice("high",    "High",  naming: .angle("High")),
+                Choice("side",    "Side",  naming: .whole("Side Plank")),
+            ]),
+        ]
+    )
+
+    static let hangingLegRaise = Movement(
+        id: "hanging-leg-raise",
+        name: "Hanging Leg Raise",
+        primary: .core,
+        secondary: [.forearms],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bar", "Bar"),
+                Choice("captains-chair", "Captain's Chair", naming: .equip("Captain's Chair")),
+                Choice("rings", "Rings", naming: .suffix("Rings")),
+            ]),
+            Axis(.range, [
+                Choice("straight", "Straight Leg"),
+                Choice("bent", "Bent Knee", naming: .whole("Hanging Knee Raise")),
+                Choice("toes-to-bar", "Toes to Bar",
+                       naming: .whole("Toes-to-Bar"), gates: [Gate(.equipment, "bar")]),
+            ]),
+        ]
+    )
+
+    static let lyingLegRaise = Movement(
+        id: "lying-leg-raise",
+        name: "Lying Leg Raise",
+        primary: .core,
+        loading: .bodyweight,
+        axes: [
+            Axis(.angle, [
+                Choice("flat",    "Flat"),
+                Choice("decline", "Decline", naming: .angle("Decline")),
+            ]),
+        ]
+    )
+
+    static let cableCrunch = Movement(
+        id: "cable-crunch",
+        name: "Cable Crunch",
+        primary: .core,
+        loading: .external,
+        axes: [
+            Axis(.attachment, [
+                Choice("rope", "Rope"),
+                Choice("straight-bar", "Straight Bar", naming: .suffix("Straight Bar")),
+            ]),
+            Axis(.angle, [
+                Choice("kneeling", "Kneeling"),
+                Choice("standing", "Standing", naming: .angle("Standing")),
+            ]),
+        ]
+    )
+
+    static let crunch = Movement(
+        id: "crunch",
+        name: "Crunch",
+        primary: .core,
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("machine", "Machine", naming: .equip("Machine"), loading: .external),
+            ]),
+            Axis(.angle, [
+                Choice("flat", "Flat"),
+                Choice("decline", "Decline",
+                       naming: .angle("Decline"), gates: [Gate(.equipment, "bodyweight")]),
+            ]),
+        ]
+    )
+
+    static let sitUp = Movement(
+        id: "sit-up",
+        name: "Sit-Up",
+        primary: .core,
+        loading: .bodyweight,
+        axes: [
+            Axis(.angle, [
+                Choice("flat",    "Flat"),
+                Choice("decline", "Decline", naming: .angle("Decline")),
+            ]),
+        ]
+    )
+
+    static let russianTwist = Movement(
+        id: "russian-twist",
+        name: "Russian Twist",
+        primary: .core,
+        loading: .bodyweight
+    )
+
+    static let abWheelRollout = Movement(
+        id: "ab-wheel-rollout",
+        name: "Ab Wheel Rollout",
+        primary: .core,
+        secondary: [.lats],
+        loading: .bodyweight,
+        axes: [
+            Axis(.angle, [
+                Choice("kneeling", "Kneeling"),
+                Choice("standing", "Standing", naming: .angle("Standing")),
+            ]),
+        ]
+    )
+
+    static let cableWoodchopper = Movement(
+        id: "cable-woodchopper",
+        name: "Cable Woodchopper",
+        primary: .core,
+        secondary: [.frontDeltoids],
+        loading: .external,
+        axes: [
+            Axis(.position, [
+                Choice("high", "High-to-Low"),
+                Choice("low",  "Low-to-High", naming: .pos("Low-to-High")),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing"),
+                Choice("kneeling", "Kneeling", naming: .angle("Kneeling")),
+            ]),
+        ]
+    )
+
+    static let sideBend = Movement(
+        id: "side-bend",
+        name: "Side Bend",
+        primary: .core,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("cable",    "Cable",    naming: .equip("Cable")),
+            ]),
+        ]
+    )
+
+    // MARK: - Legs
+
+    static let legs: [Movement] = [squat, legPress, legExtension, lunge,
+                                   bulgarianSplitSquat, stepUp, sissySquat,
+                                   deadlift, romanianDeadlift, stiffLegDeadlift,
+                                   legCurl, goodMorning, nordicCurl, gluteHamRaise,
+                                   hipThrust, gluteBridge, cableKickback, cablePullThrough,
+                                   reverseHyperextension, hipAbduction, hipAdduction,
+                                   calfRaise]
+
+    /// `position` is what a bar-path axis buys you: front, Zercher and overhead
+    /// squats are the same movement held somewhere else, and each is gated to
+    /// the implements that can actually be held that way. A dumbbell or
+    /// kettlebell can only be held goblet, so picking one resolves to it.
+    static let squat = Movement(
+        id: "squat",
+        name: "Squat",
+        primary: .quads,
+        secondary: [.glutes, .hamstrings, .core],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",    "Barbell"),
+                Choice("dumbbell",   "Dumbbell",   naming: .equip("Dumbbell")),
+                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
+                Choice("smith",      "Smith",      naming: .equip("Smith Machine")),
+                Choice("machine",    "Machine",    naming: .whole("Hack Squat")),
+                Choice("bodyweight", "Bodyweight",
+                       naming: .equip("Bodyweight"), loading: .bodyweight),
+                // Neither of these has a bar, so every `position` option gates
+                // out and the axis vanishes — which is exactly right.
+                Choice("belt",      "Belt",      naming: .whole("Belt Squat")),
+                Choice("pendulum",  "Pendulum",  naming: .whole("Pendulum Squat")),
+            ]),
+            Axis(.position, [
+                Choice("back", "Back",
+                       gates: [Gate(.equipment, "barbell", "smith", "machine", "bodyweight")]),
+                Choice("front", "Front",
+                       naming: .pos("Front"), gates: [Gate(.equipment, "barbell", "smith")]),
+                Choice("zercher", "Zercher",
+                       naming: .pos("Zercher"), gates: [Gate(.equipment, "barbell")]),
+                Choice("overhead", "Overhead",
+                       naming: .pos("Overhead"), gates: [Gate(.equipment, "barbell")]),
+                Choice("goblet", "Goblet",
+                       naming: .whole("Goblet Squat"),
+                       gates: [Gate(.equipment, "dumbbell", "kettlebell")]),
+            ]),
+            Axis(.stance, [
+                Choice("standard", "Standard"),
+                Choice("wide",   "Wide",   naming: .stance("Wide-Stance")),
+                Choice("narrow", "Narrow", naming: .stance("Narrow-Stance")),
+            ]),
+        ]
+    )
+
+    static let legPress = Movement(
+        id: "leg-press",
+        name: "Leg Press",
+        primary: .quads,
+        secondary: [.glutes, .hamstrings],
+        loading: .external,
+        axes: [
+            Axis(.angle, [
+                Choice("angled",     "45°"),
+                Choice("horizontal", "Horizontal", naming: .angle("Horizontal")),
+                Choice("vertical",   "Vertical",   naming: .angle("Vertical")),
+            ]),
+            Axis(.stance, [
+                Choice("standard", "Standard"),
+                Choice("wide",   "Wide",   naming: .stance("Wide-Stance")),
+                Choice("narrow", "Narrow", naming: .stance("Narrow-Stance")),
+                Choice("high",   "High",   naming: .stance("High-Foot")),
+                Choice("low",    "Low",    naming: .stance("Low-Foot")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+        ]
+    )
+
+    static let legExtension = Movement(
+        id: "leg-extension",
+        name: "Leg Extension",
+        primary: .quads,
+        loading: .external,
+        axes: [
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+        ]
+    )
+
+    /// Bodyweight until you pick something up — the equipment options each
+    /// override `loading`, which is how one movement covers both.
+    static let lunge = Movement(
+        id: "lunge",
+        name: "Lunge",
+        primary: .quads,
+        secondary: [.glutes, .hamstrings],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("dumbbell",   "Dumbbell",   naming: .equip("Dumbbell"),   loading: .external),
+                Choice("barbell",    "Barbell",    naming: .equip("Barbell"),    loading: .external),
+                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell"), loading: .external),
+                Choice("smith",      "Smith",      naming: .equip("Smith Machine"), loading: .external),
+            ]),
+            Axis(.stance, [
+                Choice("forward", "Forward"),
+                Choice("reverse", "Reverse", naming: .stance("Reverse")),
+                Choice("walking", "Walking",
+                       naming: .stance("Walking"),
+                       gates: [Gate(.equipment, "bodyweight", "dumbbell", "barbell", "kettlebell")]),
+                Choice("lateral", "Lateral",
+                       naming: .stance("Lateral"),
+                       gates: [Gate(.equipment, "bodyweight", "dumbbell", "kettlebell")]),
+            ]),
+        ]
+    )
+
+    static let bulgarianSplitSquat = Movement(
+        id: "bulgarian-split-squat",
+        name: "Bulgarian Split Squat",
+        primary: .quads,
+        secondary: [.glutes, .hamstrings],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("dumbbell",   "Dumbbell", naming: .equip("Dumbbell"), loading: .external),
+                Choice("barbell",    "Barbell",  naming: .equip("Barbell"),  loading: .external),
+                Choice("smith",      "Smith",    naming: .equip("Smith Machine"), loading: .external),
+            ]),
+        ]
+    )
+
+    static let stepUp = Movement(
+        id: "step-up",
+        name: "Step-Up",
+        primary: .quads,
+        secondary: [.glutes],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("dumbbell",   "Dumbbell", naming: .equip("Dumbbell"), loading: .external),
+                Choice("barbell",    "Barbell",  naming: .equip("Barbell"),  loading: .external),
+            ]),
+            Axis(.stance, [
+                Choice("standard", "Standard"),
+                Choice("lateral",  "Lateral", naming: .stance("Lateral")),
+            ]),
+        ]
+    )
+
+    static let sissySquat = Movement(
+        id: "sissy-squat",
+        name: "Sissy Squat",
+        primary: .quads,
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("machine", "Machine", naming: .equip("Machine"), loading: .external),
+            ]),
+        ]
+    )
+
+    /// Kept apart from the Romanian deadlift on purpose. They're often conflated
+    /// online, but on a gym floor they're distinct lifts — the RDL starts at the
+    /// top and stops at mid-shin with the knees soft, this one starts from the
+    /// floor with the legs straight. Splitting them keeps two progressions.
+    static let stiffLegDeadlift = Movement(
+        id: "stiff-leg-deadlift",
+        name: "Stiff-Leg Deadlift",
+        primary: .hamstrings,
+        secondary: [.glutes, .lats, .forearms],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+            ]),
+        ]
+    )
+
+    /// Sumo, deficit and rack pulls are all barbell-only — a trap bar's handles
+    /// fix your stance, and there's no rack position for dumbbells.
+    static let deadlift = Movement(
+        id: "deadlift",
+        name: "Deadlift",
+        primary: .hamstrings,
+        secondary: [.glutes, .lats, .traps, .forearms, .quads],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("trap-bar", "Trap Bar", naming: .equip("Trap Bar")),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+            ]),
+            Axis(.stance, [
+                Choice("conventional", "Conventional"),
+                Choice("sumo", "Sumo",
+                       naming: .stance("Sumo"), gates: [Gate(.equipment, "barbell")]),
+            ]),
+            Axis(.range, [
+                Choice("full", "Full"),
+                Choice("deficit", "Deficit",
+                       naming: .range("Deficit"), gates: [Gate(.equipment, "barbell")]),
+                Choice("rack", "Rack Pull",
+                       naming: .whole("Rack Pull"), gates: [Gate(.equipment, "barbell")]),
+            ]),
+        ]
+    )
+
+    static let romanianDeadlift = Movement(
+        id: "romanian-deadlift",
+        name: "Romanian Deadlift",
+        primary: .hamstrings,
+        secondary: [.glutes, .lats, .forearms],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg",
+                       naming: .side("Single-Leg"),
+                       gates: [Gate(.equipment, "dumbbell")]),
+            ]),
+        ]
+    )
+
+    static let legCurl = Movement(
+        id: "leg-curl",
+        name: "Leg Curl",
+        primary: .hamstrings,
+        secondary: [.calves],
+        loading: .external,
+        axes: [
+            Axis(.angle, [
+                Choice("seated",   "Seated",   naming: .angle("Seated")),
+                Choice("lying",    "Lying",    naming: .angle("Lying")),
+                Choice("standing", "Standing", naming: .angle("Standing")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+        ]
+    )
+
+    static let goodMorning = Movement(
+        id: "good-morning",
+        name: "Good Morning",
+        primary: .hamstrings,
+        secondary: [.glutes],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell", "Barbell"),
+                Choice("smith",   "Smith", naming: .equip("Smith Machine")),
+            ]),
+        ]
+    )
+
+    static let nordicCurl = Movement(
+        id: "nordic-curl",
+        name: "Nordic Curl",
+        primary: .hamstrings,
+        secondary: [.glutes],
+        loading: .bodyweight
+    )
+
+    static let gluteHamRaise = Movement(
+        id: "glute-ham-raise",
+        name: "Glute-Ham Raise",
+        primary: .hamstrings,
+        secondary: [.glutes],
+        loading: .bodyweight
+    )
+
+    static let hipThrust = Movement(
+        id: "hip-thrust",
+        name: "Hip Thrust",
+        primary: .glutes,
+        secondary: [.hamstrings],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("barbell",  "Barbell"),
+                Choice("machine",  "Machine",  naming: .equip("Machine")),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell")),
+                Choice("smith",    "Smith",    naming: .equip("Smith Machine")),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg",
+                       naming: .side("Single-Leg"),
+                       gates: [Gate(.equipment, "barbell", "dumbbell", "machine")]),
+            ]),
+        ]
+    )
+
+    static let gluteBridge = Movement(
+        id: "glute-bridge",
+        name: "Glute Bridge",
+        primary: .glutes,
+        secondary: [.hamstrings],
+        loading: .bodyweight,
+        axes: [
+            Axis(.equipment, [
+                Choice("bodyweight", "Bodyweight"),
+                Choice("barbell",  "Barbell",  naming: .equip("Barbell"),  loading: .external),
+                Choice("dumbbell", "Dumbbell", naming: .equip("Dumbbell"), loading: .external),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+        ]
+    )
+
+    static let cableKickback = Movement(
+        id: "cable-kickback",
+        name: "Glute Kickback",
+        primary: .glutes,
+        secondary: [.hamstrings],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("cable",   "Cable"),
+                Choice("machine", "Machine", naming: .equip("Machine")),
+            ]),
+        ]
+    )
+
+    static let cablePullThrough = Movement(
+        id: "cable-pull-through",
+        name: "Cable Pull-Through",
+        primary: .glutes,
+        secondary: [.hamstrings],
+        loading: .external,
+        axes: [
+            Axis(.attachment, [
+                Choice("rope", "Rope"),
+                Choice("straight-bar", "Straight Bar", naming: .suffix("Straight Bar")),
+            ]),
+        ]
+    )
+
+    /// No axes: it's one machine, and the only thing you change is the stack.
+    static let reverseHyperextension = Movement(
+        id: "reverse-hyperextension",
+        name: "Reverse Hyperextension",
+        primary: .glutes,
+        secondary: [.hamstrings, .lats],
+        loading: .external
+    )
+
+    static let hipAbduction = Movement(
+        id: "hip-abduction",
+        name: "Hip Abduction",
+        primary: .glutes,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("machine", "Machine"),
+                Choice("cable",   "Cable", naming: .equip("Cable")),
+                Choice("band",    "Band",  naming: .equip("Band")),
+            ]),
+        ]
+    )
+
+    /// The other half of the machine pair — abduction pushes out, this pulls in.
+    static let hipAdduction = Movement(
+        id: "hip-adduction",
+        name: "Hip Adduction",
+        primary: .glutes,
+        secondary: [.quads],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("machine", "Machine"),
+                Choice("cable",   "Cable", naming: .equip("Cable")),
+                Choice("band",    "Band",  naming: .equip("Band")),
+            ]),
+        ]
+    )
+
+    /// Seated calf raises are gated off the leg press and Smith: the seat is
+    /// the machine, and you can't sit under either of those for it.
+    static let calfRaise = Movement(
+        id: "calf-raise",
+        name: "Calf Raise",
+        primary: .calves,
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("machine",   "Machine"),
+                Choice("barbell",   "Barbell",   naming: .equip("Barbell")),
+                Choice("dumbbell",  "Dumbbell",  naming: .equip("Dumbbell")),
+                Choice("smith",     "Smith",     naming: .equip("Smith Machine")),
+                Choice("leg-press", "Leg Press", naming: .equip("Leg Press")),
+            ]),
+            Axis(.angle, [
+                Choice("standing", "Standing", naming: .angle("Standing")),
+                Choice("seated", "Seated",
+                       naming: .angle("Seated"),
+                       gates: [Gate(.equipment, "machine", "dumbbell", "barbell")]),
+                Choice("donkey", "Donkey",
+                       naming: .whole("Donkey Calf Raise"),
+                       gates: [Gate(.equipment, "machine")]),
+            ]),
+            Axis(.laterality, [
+                Choice("bilateral", "Both"),
+                Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+        ]
+    )
+}
