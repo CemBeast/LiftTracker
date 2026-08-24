@@ -213,6 +213,17 @@ extension SetKind {
         }
     }
 
+    /// A magnitude and a sign recombined into the signed number `added` stores.
+    ///
+    /// Zero comes back unsigned: `-0.0` would persist as `-0` and reload as a
+    /// negative that reads as nothing. Which means the sign of an empty field
+    /// can't survive a relaunch — a fair trade for never writing a `-0`.
+    static func signedAdded(_ magnitude: Double, negative: Bool) -> Double {
+        let magnitude = abs(magnitude)
+        guard magnitude != 0 else { return 0 }
+        return negative ? -magnitude : magnitude
+    }
+
     /// The same set with its added load changed. Only bodyweight and timed sets
     /// have somewhere to put it; a weighted set is returned untouched.
     func settingAdded(_ value: Double) -> SetKind {
@@ -299,8 +310,11 @@ struct Workout: Identifiable, Codable {
     var id = UUID()
     var date: Date // can modify if added for the wrong date
     var entries: [ExerciseEntry] = []
-    /// The split as it was *at the time*, copied in rather than referenced by id.
-    /// Renaming or deleting a split later can't rewrite or orphan old sessions.
+    /// The split as it was *at the time*, copied in rather than referenced by id,
+    /// so deleting a split later can't orphan old sessions. The `muscleGroups`
+    /// here stay frozen at what the split covered that day; the `name` is the one
+    /// field `WorkoutViewModel.updateSplit` rewrites, since it's what History and
+    /// the Split Mix donut label rows with.
     var split: Split
 
     // Spelled out rather than synthesized because the decoder below needs them.

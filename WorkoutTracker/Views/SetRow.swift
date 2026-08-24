@@ -32,6 +32,10 @@ struct SetRow: View {
 
     @Environment(WorkoutViewModel.self) private var vm
 
+    /// Which way the belt-weight toggle points while the field reads zero —
+    /// the only state `addedIsNegative` can't derive. See `addedField`.
+    @State private var zeroIsNegative = false
+
     var body: some View {
         HStack(spacing: BP.Space.sm) {
             Text(String(format: "%02d", number))
@@ -109,16 +113,55 @@ struct SetRow: View {
     /// Belt weight, signed — the same field serves a dip belt and the assisted
     /// pull-up machine.
     ///
-    /// `.numbersAndPunctuation` rather than the `.decimalPad` the other fields
-    /// use, because the decimal pad has no minus key and there'd be no way to
-    /// type an assisted set at all.
+    /// The sign is a *button* rather than a character you type, so the number
+    /// keeps a numeric pad. Typing the minus meant `.numbersAndPunctuation`,
+    /// which hands you a full punctuation keyboard to enter two digits with; a
+    /// tappable `+`/`\u{2212}` gets the same range out of `.decimalPad`.
+    ///
+    /// Tapping the sign writes through immediately, so what's stored is always
+    /// what the row is showing — you don't have to retype the number to make a
+    /// flip take.
     private var addedField: some View {
         Group {
-            TextField("0", value: added, format: .number.sign(strategy: .always()))
-                .keyboardType(.numbersAndPunctuation)
-                .bpField(width: 58)
+            HStack(spacing: 0) {
+                Button(action: toggleAddedSign) {
+                    Text(addedIsNegative ? "\u{2212}" : "+")
+                        .font(BP.Font.readout)
+                        .foregroundStyle(BP.Color.accent)
+                        .frame(width: 16)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                TextField("0", value: addedMagnitude, format: .number)
+                    .keyboardType(.decimalPad)
+                    .font(BP.Font.readout)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(BP.Color.textPrimary)
+                    .frame(width: 42)
+            }
+            .bpWell(padding: BP.Space.xs)
+
             unit("lb")
         }
+    }
+
+    /// Which way the toggle points.
+    ///
+    /// Read off the stored value wherever it has a sign to give, so the glyph
+    /// can never drift from what's saved. `zeroIsNegative` only covers the one
+    /// case the model genuinely can't express — an empty field you've already
+    /// tapped to minus, so the digits you type next land negative.
+    // `self.` because a bare `set` at the start of a computed property's body
+    // parses as the setter keyword, not this row's set.
+    private var addedIsNegative: Bool {
+        let added = self.set.kind.added
+        return added == 0 ? zeroIsNegative : added < 0
+    }
+
+    private func toggleAddedSign() {
+        zeroIsNegative = !addedIsNegative
+        added.wrappedValue = SetKind.signedAdded(set.kind.added, negative: zeroIsNegative)
     }
 
     /// Note: this is a modifier rather than a `field(value:)` helper because
@@ -181,6 +224,14 @@ struct SetRow: View {
     private var added: Binding<Double> {
         Binding { set.kind.added } set: { newValue in
             vm.updateSet(set.id, inEntry: entryID, to: set.kind.settingAdded(newValue))
+        }
+    }
+
+    /// What the field shows: the unsigned number, with the toggle supplying the
+    /// sign on the way back into the model.
+    private var addedMagnitude: Binding<Double> {
+        Binding { abs(set.kind.added) } set: { newValue in
+            added.wrappedValue = SetKind.signedAdded(newValue, negative: addedIsNegative)
         }
     }
 }

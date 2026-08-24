@@ -72,6 +72,66 @@ import Observation
         saveSplits()
     }
 
+    /// Renames a split and/or changes which groups it covers.
+    ///
+    /// The new **name** is pushed into every finished workout that used this
+    /// split, because a workout's copy is what History and the Split Mix donut
+    /// label their rows with — leave it alone and renaming "Push" gives you two
+    /// differently-named slices that are actually the same split. The stored
+    /// **groups** are deliberately left as they were: those are a record of what
+    /// that session was for, and rewriting them would retroactively lie about
+    /// old training.
+    func updateSplit(_ id: String, name: String, muscleGroups: Set<MuscleGroup>) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !muscleGroups.isEmpty,
+              let i = splits.firstIndex(where: { $0.id == id })
+        else { return }
+
+        splits[i].name = trimmed
+        splits[i].muscleGroups = MuscleGroup.allCases.filter(muscleGroups.contains)
+        saveSplits()
+
+        let renamed = workouts.indices.filter { workouts[$0].split.id == id }
+        if !renamed.isEmpty {
+            for j in renamed { workouts[j].split.name = trimmed }
+            saveHistory()
+        }
+
+        // The live session takes the groups too, not just the name: the exercise
+        // picker filters by them, so a session in progress should immediately
+        // offer whatever the split now covers.
+        if activeWorkout?.split.id == id {
+            activeWorkout?.split = splits[i]
+            saveActive()
+        }
+    }
+
+    /// Removes a split from the Start screen. Finished workouts are untouched —
+    /// each carries its own copy, so history keeps the split's last-known name
+    /// forever instead of losing the session or showing a blank.
+    func deleteSplit(_ id: String) {
+        splits.removeAll { $0.id == id }
+        saveSplits()
+    }
+
+    /// Moves a split to a new position in the Start grid.
+    ///
+    /// Called repeatedly *during* a drag, not once on drop, because the card's
+    /// `01`/`02` index is derived from this array — reordering live is what
+    /// makes the numbers renumber under your finger. That means a `splits.json`
+    /// write per swap; the file is a handful of names, so the alternative
+    /// (a separate commit step) would only add an API the view could forget to
+    /// call.
+    func moveSplit(from: Int, to: Int) {
+        guard from != to,
+              splits.indices.contains(from),
+              splits.indices.contains(to)
+        else { return }
+
+        splits.insert(splits.remove(at: from), at: to)
+        saveSplits()
+    }
+
     // MARK: - Session lifecycle
 
     func startWorkout(split: Split) {

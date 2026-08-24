@@ -69,6 +69,21 @@ struct SetKindTests {
         #expect(throws: (any Error).self) { try decode(#"{"lightweight-baby":{"reps":8}}"#) }
     }
 
+    // MARK: - Sign toggle
+
+    @Test func theSignToggleRecombinesMagnitudeAndSign() {
+        #expect(SetKind.signedAdded(45, negative: false) == 45)
+        #expect(SetKind.signedAdded(45, negative: true) == -45)
+        // The field only ever hands over a magnitude, but a value read back out
+        // of a set carries its old sign — flipping must not cancel it out.
+        #expect(SetKind.signedAdded(-45, negative: true) == -45)
+        #expect(SetKind.signedAdded(-45, negative: false) == 45)
+    }
+
+    @Test func zeroIsNeverStoredSigned() {
+        #expect(SetKind.signedAdded(0, negative: true).sign == .plus)
+    }
+
     // MARK: - Summary
 
     @Test func addedWeightReadsAsSigned() {

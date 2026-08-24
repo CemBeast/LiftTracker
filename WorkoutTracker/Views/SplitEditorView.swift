@@ -12,14 +12,29 @@ import SwiftUI
 /// Selection is a `Set` rather than an ordered array — tapping groups in a
 /// different order shouldn't produce a different split. The view model puts them
 /// back in anatomical order on save.
+///
+/// One view serves both create and edit. Passing `editing:` seeds the fields and
+/// relabels the header and the button; the caller still owns what `onSave` does,
+/// so this view never needs to know the difference beyond its wording.
 struct SplitEditorView: View {
 
+    let editing: Split?
     let onSave: (String, Set<MuscleGroup>) -> Void
+
+    init(editing: Split? = nil, onSave: @escaping (String, Set<MuscleGroup>) -> Void) {
+        self.editing = editing
+        self.onSave = onSave
+        // Seeded through the initial value rather than `.onAppear`, so the
+        // fields are already populated on the sheet's first frame instead of
+        // visibly filling in after it slides up.
+        _name = State(initialValue: editing?.name ?? "")
+        _selected = State(initialValue: Set(editing?.muscleGroups ?? []))
+    }
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name = ""
-    @State private var selected: Set<MuscleGroup> = []
+    @State private var name: String
+    @State private var selected: Set<MuscleGroup>
     @FocusState private var nameFocused: Bool
 
     /// Same `.adaptive` trick as the split grid: a 108pt minimum lands on two
@@ -51,7 +66,7 @@ struct SplitEditorView: View {
     // MARK: - Header
 
     private var header: some View {
-        BPHeader(title: "New Split",
+        BPHeader(title: editing == nil ? "New Split" : "Edit Split",
                  subtitle: "\(selected.count) of \(MuscleGroup.allCases.count) groups") {
             Button { dismiss() } label: {
                 Text("[X]")
@@ -153,7 +168,7 @@ struct SplitEditorView: View {
             // Outlined until it's usable, solid once it is. BPButtonStyle has no
             // disabled state of its own, and dimming the filled style just makes
             // a murky teal bar — swapping styles reads as "not ready yet".
-            Button("Create Split") {
+            Button(editing == nil ? "Create Split" : "Save Changes") {
                 onSave(name, selected)
                 dismiss()
             }
