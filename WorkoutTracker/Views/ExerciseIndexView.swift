@@ -1,0 +1,123 @@
+//
+//  ExerciseIndexView.swift
+//  WorkoutTracker
+//
+//  Created by Cem Beyenal on 8/24/26.
+//
+
+import SwiftUI
+
+/// Pushed from the "By Exercise" tile: every movement you've logged, grouped by
+/// muscle the way the exercise picker groups the catalog.
+///
+/// The picker is the index of what you *could* do; this is the index of what
+/// you *have* done. A row is a name and how long ago — nothing else, because
+/// this screen's job is to get you to the lift you're thinking about, and set
+/// counts on the way there are just noise to read past.
+struct ExerciseIndexView: View {
+
+    @Environment(WorkoutViewModel.self) private var vm
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Group {
+            if sections.isEmpty {
+                emptyState
+            } else {
+                list
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            BPHeader(title: "By Exercise", subtitle: subtitle, onBack: { dismiss() })
+        }
+        .bpScreen()
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var subtitle: String {
+        guard !exercises.isEmpty else { return "Nothing logged yet" }
+        let groups = sections.count
+        return "\(exercises.count) exercises · \(groups) muscle \(groups == 1 ? "group" : "groups")"
+    }
+
+    // MARK: - List
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: BP.Space.lg) {
+                ForEach(sections, id: \.group) { section in
+                    VStack(alignment: .leading, spacing: BP.Space.sm) {
+                        Text(section.group.displayName).bpLabel()
+
+                        ExerciseIndexPanel(items: section.exercises) { exercise in
+                            NavigationLink {
+                                destination(for: exercise)
+                            } label: {
+                                ExerciseIndexRow(label: exercise.name,
+                                                 date: exercise.lastPerformed)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, BP.Space.lg)
+            .padding(.vertical, BP.Space.md)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// One variant means there's nothing to pick between, so that screen is
+    /// skipped and the sessions open directly — a list you have to tap through
+    /// with a single row on it is a door, not a screen.
+    @ViewBuilder
+    private func destination(for exercise: LoggedExercise) -> some View {
+        if let only = exercise.soleVariant {
+            ExerciseSessionsView(title: only.name, sessions: only.sessions)
+        } else {
+            ExerciseVariantsView(exercise: exercise)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: BP.Space.md) {
+            Text("Nothing Logged")
+                .font(BP.Font.title)
+                .textCase(.uppercase)
+                .foregroundStyle(BP.Color.textSecondary)
+                .multilineTextAlignment(.center)
+
+            Text("Exercises show up here once you've logged a set of one.")
+                .font(BP.Font.body)
+                .foregroundStyle(BP.Color.textTertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(BP.Space.xl)
+        .frame(maxWidth: 420)
+    }
+
+    // MARK: - Data
+
+    private var exercises: [LoggedExercise] {
+        vm.workouts.loggedExercises
+    }
+
+    /// Grouped in the catalog's own muscle order, empty groups dropped — the
+    /// same shape `ExercisePickerView.sections` builds, so the two screens
+    /// always agree about where a lift lives.
+    private var sections: [(group: MuscleGroup, exercises: [LoggedExercise])] {
+        let byGroup = Dictionary(grouping: exercises, by: \.primary)
+        return MuscleGroup.allCases.compactMap { group in
+            guard let matches = byGroup[group], !matches.isEmpty else { return nil }
+            return (group, matches)
+        }
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ExerciseIndexView()
+            .environment(WorkoutViewModel())
+    }
+}

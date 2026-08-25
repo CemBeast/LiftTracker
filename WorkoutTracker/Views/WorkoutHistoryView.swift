@@ -17,9 +17,15 @@ struct WorkoutHistoryView: View {
     private enum Route: Hashable {
         case recent
         case splitMix
+        case byExercise
     }
 
     @State private var path: [Route] = []
+    @State private var isEditing = false
+    @State private var reorder = BPReorder()
+
+    private let columns = [GridItem(.flexible(), spacing: BP.Space.md),
+                           GridItem(.flexible(), spacing: BP.Space.md)]
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -27,24 +33,25 @@ struct WorkoutHistoryView: View {
             // (as on other screens) so the GeometryReader below measures exactly
             // the space the grid gets — no guessing at the header's height.
             VStack(spacing: 0) {
-                BPHeader(title: "History", subtitle: summary) {
-                    BPStamp(text: Date.now.bpStamp)
+                BPHeader(title: "History", subtitle: subtitle) {
+                    HStack(spacing: BP.Space.md) {
+                        BPStamp(text: Date.now.bpStamp)
+                        BPEditToggle(isEditing: $isEditing)
+                    }
                 }
 
                 GeometryReader { proxy in
                     ScrollView {
-                        grid
+                        grid(tileHeight: tileHeight(fitting: proxy.size.height))
                             .padding(.horizontal, BP.Space.lg)
                             .padding(.vertical, BP.Space.md)
-                            // Fill the screen when there's room — a fixed tile
-                            // height can't suit both an SE and a Pro Max, so the
-                            // tiles stretch on tall phones and fall back to
-                            // their minimum (and scroll) on short ones.
-                            .frame(minHeight: proxy.size.height, alignment: .top)
                             // keep the tiles from stretching absurdly wide on iPad
                             .frame(maxWidth: 700)
                             .frame(maxWidth: .infinity)
                     }
+                    // Once a tile is lifted the gesture belongs to it; disabling
+                    // scroll stops a lost gesture becoming a page scroll.
+                    .scrollDisabled(reorder.isDragging)
                 }
             }
             .bpScreen()
@@ -53,65 +60,114 @@ struct WorkoutHistoryView: View {
                 switch route {
                 case .recent:   RecentWorkoutsView()
                 case .splitMix: SplitMixView()
+                case .byExercise: ExerciseIndexView()
                 }
             }
         }
     }
 
-    private var summary: String {
-        vm.workouts.isEmpty
+    /// The subtitle is the only place the drag is explained — a jiggling tile
+    /// says "something can be done to this", not "you can move this".
+    private var subtitle: String {
+        if isEditing { return "Hold a tile to reorder" }
+        return vm.workouts.isEmpty
             ? "No sessions logged"
             : "\(vm.workouts.count) sessions · \(totalSets) sets"
     }
 
     // MARK: - Stat grid
     //
-    // Calendar and By Exercise are still placeholders; the other four read real
-    // data. A ScrollView wraps the grid so the tiles can never clip on a small
+    // Calendar is still a placeholder; the other five read real data. A ScrollView wraps the grid so the tiles can never clip on a small
     // phone at large Dynamic Type — they push down instead.
 
-    private var grid: some View {
-        Grid(horizontalSpacing: BP.Space.md, verticalSpacing: BP.Space.md) {
+    private func grid(tileHeight: CGFloat) -> some View {
+        let order = vm.historyTiles.map(\.rawValue)
 
-            GridRow {
-                // Top left — how many workouts logged, all time.
-                HistoryTile(title: "Workouts", index: 1) {
-                    TileValue(value: "\(vm.workouts.count)",
-                              unit: vm.workouts.count == 1 ? "session" : "sessions")
-                }
-
-                // Top right — TODO: calendar screen, days marked by split.
-                HistoryTile(title: "Calendar", index: 2, action: {}) {
-                    glyph("calendar")
-                }
-            }
-
-            GridRow {
-                // Middle left — the full list of finished workouts.
-                HistoryTile(title: "Recent", index: 3, action: { path.append(.recent) }) {
-                    glyph("list.bullet.rectangle.portrait")
-                }
-
-                // Middle right — share of sessions by split, top three here
-                // and the full breakdown a tap away.
-                HistoryTile(title: "Split Mix", index: 4, action: { path.append(.splitMix) }) {
-                    splitMixChart
-                }
-            }
-
-            GridRow {
-                // Bottom left — weight × reps across all history.
-                HistoryTile(title: "Total Volume", index: 5) {
-                    TileValue(value: totalVolumeText, unit: "lb")
-                }
-
-                // Bottom right — TODO: pick an exercise, see every logged set
-                // for it with date, weight and reps.
-                HistoryTile(title: "By Exercise", index: 6, action: {}) {
-                    glyph("chart.bar.xaxis")
+        return LazyVGrid(columns: columns, spacing: BP.Space.md) {
+            ForEach(Array(vm.historyTiles.enumerated()), id: \.element.id) { index, kind in
+                BPReorderCell(id: kind.rawValue,
+                              order: order,
+                              isEditing: isEditing,
+                              seed: Double(index % 3) / 3,
+                              reorder: reorder,
+                              onMove: { vm.moveHistoryTile(from: $0, to: $1) }) {
+                    tile(for: kind, index: index + 1, minHeight: tileHeight)
                 }
             }
         }
+        .bpReorderSpace(reorder)
+    }
+
+    /// A `Grid` used to stretch its rows to fill a tall phone on its own. A
+    /// `LazyVGrid` — which the reorder needs, because it animates a card moving
+    /// between rows instead of tearing down and rebuilding a `GridRow` — sizes
+    /// its rows to their content instead, so the stretch has to be worked out
+    /// here and handed to the tiles as a floor.
+    private func tileHeight(fitting available: CGFloat) -> CGFloat {
+        let rows = CGFloat((vm.historyTiles.count + 1) / 2)
+        guard rows > 0 else { return 182 }
+
+        let gaps = BP.Space.md * (rows - 1)
+        let insets = BP.Space.md * 2
+        return max(182, (available - gaps - insets) / rows)
+    }
+
+    @ViewBuilder
+    private func tile(for kind: HistoryTileKind, index: Int, minHeight: CGFloat) -> some View {
+        switch kind {
+
+        // How many workouts logged, all time.
+        case .workouts:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+                TileValue(value: "\(vm.workouts.count)",
+                          unit: vm.workouts.count == 1 ? "session" : "sessions")
+            }
+
+        // TODO: calendar screen, days marked by split.
+        case .calendar:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({})) {
+                glyph("calendar")
+            }
+
+        // The full list of finished workouts.
+        case .recent:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.recent) })) {
+                glyph("list.bullet.rectangle.portrait")
+            }
+
+        // Share of sessions by split, top three here and the full breakdown a
+        // tap away.
+        case .splitMix:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.splitMix) })) {
+                splitMixChart
+            }
+
+        // Weight × reps across all history.
+        case .totalVolume:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+                TileValue(value: totalVolumeText, unit: "lb")
+            }
+
+        // Every movement you've logged, grouped by muscle. Tapping one will
+        // open its full set-by-set history.
+        case .byExercise:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.byExercise) })) {
+                glyph("chart.bar.xaxis")
+            }
+        }
+    }
+
+    /// Nil while editing, which makes the tile a plain card rather than a
+    /// Button. A Button inside the cell would compete with the reorder gesture,
+    /// and opening a screen mid-rearrange isn't wanted anyway. It also drops the
+    /// tile's corner marks, which is right: the marks mean "this opens
+    /// something", and in edit mode nothing does.
+    private func tap(_ action: @escaping () -> Void) -> (() -> Void)? {
+        isEditing ? nil : action
     }
 
     /// Icons scale with the tile instead of being pinned to a point size, so

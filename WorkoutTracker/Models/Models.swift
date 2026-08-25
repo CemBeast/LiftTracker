@@ -36,6 +36,33 @@ extension Split: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+/// The tiles on the History grid, in the order they ship in.
+///
+/// A tile is a built-in feature, not something the user made, so this is an
+/// enum rather than a struct: the set is fixed and only the *order* is theirs.
+/// Persisted by raw value — renaming a case is free, renaming its string is not.
+enum HistoryTileKind: String, CaseIterable, Codable, Identifiable {
+    case workouts
+    case calendar
+    case recent
+    case splitMix
+    case totalVolume
+    case byExercise
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .workouts:    "Workouts"
+        case .calendar:    "Calendar"
+        case .recent:      "Recent"
+        case .splitMix:    "Split Mix"
+        case .totalVolume: "Total Volume"
+        case .byExercise:  "By Exercise"
+        }
+    }
+}
+
 enum MuscleGroup: String, CaseIterable, Codable {
     case chest
     case biceps
@@ -391,7 +418,7 @@ extension ExerciseCategory {
 
 // MARK: - Totals
 
-extension Collection<ExerciseEntry> {
+extension Collection<WorkoutSet> {
 
     /// Weight × reps, summed.
     ///
@@ -404,15 +431,36 @@ extension Collection<ExerciseEntry> {
     /// take that load off the bar. Timed sets contribute nothing either way,
     /// since there are no reps to multiply by.
     var volume: Double {
-        reduce(0) { total, entry in
-            total + entry.sets.reduce(0) { subtotal, set in
-                switch set.kind {
-                case .weighted(let weight, let reps):   subtotal + weight * Double(reps)
-                case .bodyweight(let reps, let added):  subtotal + added * Double(reps)
-                case .timed:                            subtotal
-                }
+        reduce(0) { total, set in
+            switch set.kind {
+            case .weighted(let weight, let reps):   total + weight * Double(reps)
+            case .bodyweight(let reps, let added):  total + added * Double(reps)
+            case .timed:                            total
             }
         }
+    }
+
+    /// `3 sets · 3,030 lb` — the line under a collapsed exercise, enough to
+    /// decide whether to open it. Shared so the workout detail and the exercise
+    /// history can't word the same fact two ways.
+    ///
+    /// Volume is dropped when it's zero rather than printed as "0 lb": an
+    /// unweighted set of chin-ups didn't move nothing, it's just not something
+    /// this app can weigh.
+    var summaryLine: String {
+        var parts = ["\(count) \(count == 1 ? "set" : "sets")"]
+        if volume > 0 {
+            parts.append("\(volume.formatted(.number.precision(.fractionLength(0)))) lb")
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension Collection<ExerciseEntry> {
+
+    /// Every set in every entry, summed.
+    var volume: Double {
+        reduce(0) { $0 + $1.sets.volume }
     }
 
     var setCount: Int {
@@ -461,6 +509,146 @@ extension Collection<Workout> {
             return SplitShare(split: entry.split, count: entry.count,
                               fraction: fraction, start: cursor, end: end)
         }
+    }
+}
+
+// MARK: - Exercise history
+//
+// The By Exercise index and its two drill-downs read from one fold of the
+// history: movement → variant → session. Built here rather than in the views so
+// the three screens can't disagree about what counts as a session.
+
+/// One time you trained a variant. The sets are carried along unused for now —
+/// the session list only shows the date — so the screen that shows what you
+/// actually did doesn't need a second pass over the history.
+struct LoggedSession: Identifiable {
+    /// The workout it came from, which is also what makes it one session.
+    let id: UUID
+    let date: Date
+    var sets: [WorkoutSet]
+}
+
+/// One exact variant you've logged, with every session of it, newest first.
+struct LoggedVariant: Identifiable {
+    let id: String
+    let name: String
+    let sessions: [LoggedSession]
+
+    var lastPerformed: Date { sessions.first?.date ?? .distantPast }
+}
+
+/// One movement you've logged, with the variants of it you've actually done.
+///
+/// Keyed on the *movement*, not the variant: "Bench Press" is one row on the
+/// index whether you pressed it flat with a barbell or inclined with dumbbells.
+/// Telling those apart is what the variant screen is for.
+struct LoggedExercise: Identifiable {
+
+    /// The movement id, or — for a legacy entry with no movement behind it —
+    /// the variant's own id, so those rows still stand apart from each other.
+    let id: String
+    let name: String
+    let primary: MuscleGroup
+    /// Newest-trained first. Never empty.
+    let variants: [LoggedVariant]
+
+    var lastPerformed: Date { variants.first?.lastPerformed ?? .distantPast }
+
+    /// The only variant, when there's just one. A movement you've done exactly
+    /// one way has nothing to choose between, so the index skips its variant
+    /// screen and opens the sessions directly.
+    var soleVariant: LoggedVariant? {
+        variants.count == 1 ? variants.first : nil
+    }
+}
+
+extension Variant {
+
+    /// What folds variants of the same lift into one index row. Legacy entries
+    /// carry no `movementID`, so they fall back to their own id rather than all
+    /// collapsing into one nameless bucket.
+    var movementKey: String {
+        movementID.isEmpty ? id : movementID
+    }
+}
+
+/// Running totals while `loggedExercises` folds the history. Declared out here
+/// because a generic function can't nest a type.
+private struct VariantBucket {
+    var name: String
+    /// Keyed by workout, so a variant logged twice in one session — two
+    /// entries, maybe side by side in a superset — is still one session.
+    var sessions: [UUID: LoggedSession] = [:]
+}
+
+private struct ExerciseBucket {
+    var sample: Variant
+    var variants: [String: VariantBucket] = [:]
+}
+
+extension Collection<Workout> {
+
+    /// Every movement in this history, newest-trained first.
+    ///
+    /// Entries with no sets are skipped — an exercise you added and then never
+    /// logged isn't something you've done, and letting it in would put a row on
+    /// the index with nothing behind it to show.
+    var loggedExercises: [LoggedExercise] {
+        var buckets: [String: ExerciseBucket] = [:]
+
+        for workout in self {
+            for entry in workout.entries where !entry.sets.isEmpty {
+                let key = entry.exercise.movementKey
+                var bucket = buckets[key] ?? ExerciseBucket(sample: entry.exercise)
+                var variant = bucket.variants[entry.exercise.id]
+                    ?? VariantBucket(name: entry.exercise.name)
+
+                var session = variant.sessions[workout.id]
+                    ?? LoggedSession(id: workout.id, date: workout.date, sets: [])
+                session.sets += entry.sets
+
+                variant.sessions[workout.id] = session
+                bucket.variants[entry.exercise.id] = variant
+                buckets[key] = bucket
+            }
+        }
+
+        return buckets.map { key, bucket in
+            // The catalog's name where there is one: a legacy row, or a
+            // movement since deleted from the catalog, keeps the name it was
+            // logged under rather than vanishing.
+            let movement = MovementCatalog.movement(id: key)
+
+            let variants = bucket.variants.map { id, variant in
+                LoggedVariant(id: id, name: variant.name,
+                              sessions: variant.sessions.values.sorted { $0.date > $1.date })
+            }
+
+            return LoggedExercise(id: key,
+                                  name: movement?.name ?? bucket.sample.name,
+                                  primary: movement?.primary ?? bucket.sample.primary,
+                                  variants: variants.recencyRanked)
+        }
+        .recencyRanked
+    }
+}
+
+/// Newest first, name breaking ties — otherwise two lifts trained in the same
+/// session would reshuffle between launches the way Dictionary ordering does.
+///
+/// Recency rather than volume because recency is the only thing these rows
+/// show: a list sorted by something invisible looks unsorted.
+private protocol RecencyRanked: Identifiable {
+    var name: String { get }
+    var lastPerformed: Date { get }
+}
+
+extension LoggedExercise: RecencyRanked {}
+extension LoggedVariant: RecencyRanked {}
+
+private extension Array where Element: RecencyRanked {
+    var recencyRanked: [Element] {
+        sorted { ($0.lastPerformed, $1.name) > ($1.lastPerformed, $0.name) }
     }
 }
 

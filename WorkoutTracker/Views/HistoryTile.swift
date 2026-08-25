@@ -16,6 +16,11 @@ struct HistoryTile<Content: View>: View {
 
     let title: String
     var index: Int?
+    /// How tall the whole tile gets when its content is short — panel inset
+    /// included, so a caller dividing up a screen can work in the units it
+    /// actually sees. The grid works this out from the space it has, so tiles
+    /// fill a Pro Max and fall back to this floor (and scroll) on an SE.
+    var minHeight: CGFloat = 182
     var action: (() -> Void)?
     @ViewBuilder var content: Content
 
@@ -35,6 +40,9 @@ struct HistoryTile<Content: View>: View {
                     Text(String(format: "%02d", index))
                         .font(BP.Font.micro)
                         .foregroundStyle(BP.Color.accent.opacity(0.75))
+                        // Reordering mutates the grid under your finger, so this
+                        // is the running position, not a snapshot.
+                        .contentTransition(.numericText())
                 }
                 Text(title)
                     .bpLabel(BP.Color.textSecondary)
@@ -50,9 +58,12 @@ struct HistoryTile<Content: View>: View {
             Spacer(minLength: 0)
         }
         // Fills whatever the grid hands it — the grid decides the size, not the
-        // tile. minHeight sets how tall a tile gets when its content is short,
-        // which is what actually drives the height of the whole grid.
-        .frame(maxWidth: .infinity, minHeight: 158, maxHeight: .infinity, alignment: .topLeading)
+        // tile. `bpPanel` adds its own inset *outside* this frame, so that has
+        // to come off here: otherwise every tile lands 24pt taller than the
+        // height its caller asked for, which across three rows is enough to
+        // push the last one off the screen.
+        .frame(maxWidth: .infinity, minHeight: max(0, minHeight - BP.Space.md * 2),
+               maxHeight: .infinity, alignment: .topLeading)
         .bpPanel()
         .contentShape(.rect)
     }

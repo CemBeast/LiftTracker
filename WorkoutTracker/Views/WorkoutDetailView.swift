@@ -61,7 +61,7 @@ struct WorkoutDetailView: View {
                 name: entry.exercise.name,
                 // Unlike the logging screen, the summary stays visible while
                 // collapsed — here it's the whole point of the row.
-                detail: detail(for: entry),
+                detail: entry.sets.summaryLine,
                 isExpanded: isExpanded,
                 toggle: {
                     withAnimation(.snappy(duration: 0.2)) {
@@ -85,14 +85,5 @@ struct WorkoutDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .bpPanel()
         .bpCornerMarks(isExpanded ? BP.Color.accent : BP.Color.accent.opacity(0.4))
-    }
-
-    /// "3 sets · 3,030 lb" — enough to decide whether to open the row.
-    private func detail(for entry: ExerciseEntry) -> String {
-        var parts = ["\(entry.sets.count) \(entry.sets.count == 1 ? "set" : "sets")"]
-        if [entry].volume > 0 {
-            parts.append("\([entry].volume.formatted(.number.precision(.fractionLength(0)))) lb")
-        }
-        return parts.joined(separator: " · ")
     }
 }

@@ -83,11 +83,48 @@ struct BPStamp: View {
     }
 }
 
+/// `[EDIT]` ⇄ `[DONE]`, for the header's trailing slot.
+///
+/// Same bracketed-token idiom as `[<]` and `[X]`, so it reads as existing
+/// vocabulary rather than a new kind of control.
+struct BPEditToggle: View {
+
+    @Binding var isEditing: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { isEditing.toggle() }
+        } label: {
+            Text(isEditing ? "[DONE]" : "[EDIT]")
+                .font(BP.Font.readout)
+                .foregroundStyle(isEditing ? BP.Color.accent : BP.Color.textSecondary)
+                .lineLimit(1)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 extension Date {
     /// `08.05.26` — the datestamp used across the app's headers.
     var bpStamp: String {
         formatted(.dateTime.month(.twoDigits).day(.twoDigits).year(.twoDigits)
             .locale(Locale(identifier: "en_US_POSIX")))
             .replacingOccurrences(of: "/", with: ".")
+    }
+
+    /// `TODAY` · `1D AGO` · `47D AGO` — how long since this date, in whole
+    /// calendar days.
+    ///
+    /// Counts day boundaries rather than 24-hour spans, so a session logged
+    /// last night reads "1D AGO" this morning instead of "TODAY".
+    var bpDaysAgo: String {
+        let days = Calendar.current.dateComponents(
+            [.day],
+            from: Calendar.current.startOfDay(for: self),
+            to: Calendar.current.startOfDay(for: .now)
+        ).day ?? 0
+
+        return days <= 0 ? "TODAY" : "\(days)D AGO"
     }
 }

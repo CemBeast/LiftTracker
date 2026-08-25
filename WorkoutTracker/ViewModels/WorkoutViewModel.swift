@@ -16,6 +16,7 @@ import Observation
     private static let historyFilename = "workouts.json"
     private static let activeFilename  = "active-workout.json"
     private static let splitsFilename  = "splits.json"
+    private static let tilesFilename   = "history-tiles.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -24,6 +25,10 @@ import Observation
     /// Built-ins and custom ones live in the same array — nothing distinguishes
     /// them, which is what makes editing and reordering all of them uniform.
     private(set) var splits: [Split] = []
+
+    /// The History grid's tiles, in the order they're shown. The set is fixed —
+    /// only the order is the user's, so this is never appended to from the UI.
+    private(set) var historyTiles: [HistoryTileKind] = []
 
     /// The workout being logged right now. `nil` means no session in progress —
     /// this single optional drives which screen the Workout tab shows.
@@ -36,6 +41,22 @@ import Observation
         activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)
         // no file yet means the user has never touched the list — seed it
         splits = JSONStore.load([Split].self, from: Self.splitsFilename) ?? Split.builtIns
+        historyTiles = Self.reconciledTiles(
+            JSONStore.load([HistoryTileKind].self, from: Self.tilesFilename))
+    }
+
+    /// Makes a saved tile order survive the app changing underneath it: tiles
+    /// this build no longer has are dropped, and tiles added since are appended
+    /// rather than silently missing from the grid. A file that fails to decode
+    /// at all — a tile removed in a later version — comes back as `nil` and the
+    /// order simply resets to the shipping one, which is a reset, not data loss.
+    private static func reconciledTiles(_ saved: [HistoryTileKind]?) -> [HistoryTileKind] {
+        guard let saved else { return HistoryTileKind.allCases }
+
+        var seen: Set<HistoryTileKind> = []
+        var order = saved.filter { seen.insert($0).inserted }
+        order += HistoryTileKind.allCases.filter { !seen.contains($0) }
+        return order
     }
 
     // MARK: - Persistence
@@ -56,6 +77,19 @@ import Observation
 
     private func saveSplits() {
         JSONStore.save(splits, to: Self.splitsFilename)
+    }
+
+    // MARK: - History tiles
+
+    /// Same live-during-the-drag contract as `moveSplit`.
+    func moveHistoryTile(from: Int, to: Int) {
+        guard from != to,
+              historyTiles.indices.contains(from),
+              historyTiles.indices.contains(to)
+        else { return }
+
+        historyTiles.insert(historyTiles.remove(at: from), at: to)
+        JSONStore.save(historyTiles, to: Self.tilesFilename)
     }
 
     // MARK: - Splits
