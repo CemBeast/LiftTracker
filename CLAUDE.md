@@ -36,7 +36,8 @@ near-square corners. It is deliberately not a stock-iOS look.
 2. **Only use tokens from `BP`.** No ad-hoc hex values, no `.font(.headline)`,
    no magic numbers for padding.
    - Color → `BP.Color.*` (`base`, `panel`, `well`, `accent`, `danger`,
-     `textPrimary/Secondary/Tertiary`, `hairline`, `hairlineFaint`)
+     `textPrimary/Secondary/Tertiary`, `hairline`, `hairlineFaint`,
+     `traces`/`trace(_:)`/`traceOther` — data marks only, see rule 3)
    - Type → `BP.Font.*` (`display`, `title`, `heading`, `body`, `readout`,
      `figure`, `label`, `micro`) — all monospaced
    - Spacing → `BP.Space.*` (4 / 8 / 12 / 16 / 24 / 32)
@@ -47,9 +48,22 @@ near-square corners. It is deliberately not a stock-iOS look.
    If something genuinely isn't expressible in the tokens, **add a token** to
    `Theme.swift` rather than one-off styling a view.
 
-3. **One accent.** Cyan carries active state, hairlines, and key numbers.
-   `BP.Color.danger` is the only other hue, reserved for destructive actions.
-   Do not introduce a third color without asking.
+3. **Hue is data. Cyan is interface. Red is danger.**
+   Cyan carries active state, hairlines, and key numbers. `BP.Color.danger` is
+   reserved for destructive actions.
+   The **only** other hues are `BP.Color.traces` — five categorical fills
+   (cyan, amber, violet, lime, magenta) plus `traceOther` for the sixth
+   category onward. A trace may fill a chart segment, a calendar cell, or a
+   swatch. It must **never** touch a border, button, header, hairline, or icon.
+   That role split is what keeps the theme intact; breaking it turns the app
+   into a color-by-numbers.
+   A trace is never the only thing telling two marks apart — every mark also
+   carries its split's token from `Collection<Workout>.splitTokens`, so the UI
+   still works in greyscale. Do not introduce a hue outside this set without
+   asking.
+   Split colors come from `SplitPalette`, ranked by `splitSeniority` (when you
+   *first* logged each split) — never by session count, which would re-color
+   your whole history as the mix drifted.
 
 4. **Monospaced everywhere.** Numbers line up in columns; that's the aesthetic.
    Labels are uppercase with `~1.2` tracking (`.bpLabel()`).

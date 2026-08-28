@@ -46,15 +46,49 @@ enum BP {
         /// Fainter rule for dividing rows inside a panel.
         static let hairlineFaint = accent.opacity(0.10)
 
-        /// Nth of `total` steps down the accent, for charts that need to
-        /// separate categories without introducing a second hue.
+        // MARK: Traces
+        //
+        // The only hues in the app besides the accent and `danger`, and they
+        // exist under one rule:
+        //
+        //   **Hue is data. Cyan is interface. Red is danger.**
+        //
+        // A trace may fill a chart segment, a calendar cell or a swatch. It may
+        // never touch a border, button, header, hairline or icon — all of that
+        // stays cyan, which is what keeps the theme from unravelling into a
+        // colour-by-numbers app.
+        //
+        // These replaced an opacity ramp off the accent. Lightness is a
+        // *sequential* channel: it says how much, not which one, and eight
+        // splits separated by 10% alpha were indistinguishable at any size
+        // smaller than the screen. Category is hue's job.
+        //
+        // Red is deliberately absent so nothing in a chart can be mistaken for
+        // a destructive control, and every trace is a light tint chosen to
+        // clear 4.5:1 against `base`.
+
+        /// Categorical fills, in assignment order. Five is the ceiling: past
+        /// that, tints on a dark navy ground start colliding for anyone, and
+        /// collide immediately for a red-green colour-blind reader.
+        static let traces: [SwiftUI.Color] = [
+            accent,                                                    // cyan
+            SwiftUI.Color(red: 0.878, green: 0.694, blue: 0.376),      // #E0B160 amber
+            SwiftUI.Color(red: 0.616, green: 0.545, blue: 0.851),      // #9D8BD9 violet
+            SwiftUI.Color(red: 0.502, green: 0.769, blue: 0.435),      // #80C46F lime
+            SwiftUI.Color(red: 0.867, green: 0.494, blue: 0.725),      // #DD7EB9 magenta
+        ]
+
+        /// Everything past the fifth category. A blueprint-pencil blue-grey, so
+        /// the overflow reads as "unclassified" rather than as a sixth colour
+        /// competing with the five that mean something.
+        static let traceOther = SwiftUI.Color(red: 0.561, green: 0.663, blue: 0.788) // #8FA9C9
+
+        /// The fill for category `index`, saturating into `traceOther`.
         ///
-        /// Spread across however many categories there are rather than a fixed
-        /// step, so eight splits stay distinguishable instead of bottoming out.
-        static func accentShade(_ index: Int, of total: Int) -> SwiftUI.Color {
-            guard total > 1 else { return accent }
-            let t = Double(index) / Double(total - 1)
-            return accent.opacity(1.0 - t * 0.72)
+        /// Never the *only* thing distinguishing two marks — every caller also
+        /// stamps the split's token, so a colour-blind reader loses nothing.
+        static func trace(_ index: Int) -> SwiftUI.Color {
+            traces.indices.contains(index) ? traces[index] : traceOther
         }
     }
 

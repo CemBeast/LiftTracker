@@ -15,6 +15,7 @@ struct WorkoutHistoryView: View {
     /// beats stacking several `navigationDestination(isPresented:)` modifiers,
     /// and leaves room for the tiles that aren't wired up yet.
     private enum Route: Hashable {
+        case calendar
         case recent
         case splitMix
         case byExercise
@@ -58,6 +59,7 @@ struct WorkoutHistoryView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
+                case .calendar: CalendarView()
                 case .recent:   RecentWorkoutsView()
                 case .splitMix: SplitMixView()
                 case .byExercise: ExerciseIndexView()
@@ -77,7 +79,7 @@ struct WorkoutHistoryView: View {
 
     // MARK: - Stat grid
     //
-    // Calendar is still a placeholder; the other five read real data. A ScrollView wraps the grid so the tiles can never clip on a small
+    // A ScrollView wraps the grid so the tiles can never clip on a small
     // phone at large Dynamic Type — they push down instead.
 
     private func grid(tileHeight: CGFloat) -> some View {
@@ -123,10 +125,10 @@ struct WorkoutHistoryView: View {
                           unit: vm.workouts.count == 1 ? "session" : "sessions")
             }
 
-        // TODO: calendar screen, days marked by split.
+        // Every trained day of a month, filled with its split's colour.
         case .calendar:
             HistoryTile(title: kind.title, index: index, minHeight: minHeight,
-                        action: tap({})) {
+                        action: tap({ path.append(.calendar) })) {
                 glyph("calendar")
             }
 
@@ -196,23 +198,23 @@ struct WorkoutHistoryView: View {
         vm.workouts.splitShares
     }
 
-    /// Donut over the legend rather than beside it: side by side, the labels
-    /// had roughly 90pt to work with and "40% Chest & Back" doesn't fit in that
-    /// without shrinking to nothing.
+    /// The scale bar over its top three, same chart as the Split Mix screen at
+    /// tile size. Tokens are off in the bar — at this width most segments can't
+    /// hold one — so the rows underneath carry the names, tinted to match.
     @ViewBuilder
     private var splitMixChart: some View {
         if splitShares.isEmpty {
             TileValue(value: "—")
         } else {
             VStack(spacing: BP.Space.sm) {
-                SplitDonut(shares: splitShares, lineWidth: 8)
-                    .frame(maxHeight: 52)
+                SplitScaleBar(shares: splitShares, palette: palette,
+                              height: 18, showsTokens: false)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(splitShares.prefix(3).enumerated()), id: \.element.id) { index, share in
+                    ForEach(splitShares.prefix(3)) { share in
                         Text("\(share.percentText) \(share.split.name)")
                             .font(BP.Font.micro)
-                            .foregroundStyle(BP.Color.accentShade(index, of: splitShares.count))
+                            .foregroundStyle(palette.color(for: share.split))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
@@ -221,6 +223,8 @@ struct WorkoutHistoryView: View {
             }
         }
     }
+
+    private var palette: SplitPalette { SplitPalette(vm.workouts) }
 }
 
 #Preview {

@@ -7,37 +7,11 @@
 
 import SwiftUI
 
-/// Donut of split shares, in shades of the one accent.
-///
-/// Shared by the History tile and the Split Mix screen — same component at two
-/// sizes, so the small preview and the full breakdown always agree.
-struct SplitDonut: View {
-
-    let shares: [SplitShare]
-    var lineWidth: CGFloat = 9
-
-    var body: some View {
-        ZStack {
-            ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
-                Circle()
-                    // A hairline gap between segments: adjacent shades of one
-                    // colour are hard to tell apart without it.
-                    .trim(from: share.start, to: max(share.start, share.end - gap))
-                    .stroke(BP.Color.accentShade(index, of: shares.count),
-                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
-                    .padding(lineWidth / 2)   // keep the stroke inside the frame
-            }
-        }
-        .rotationEffect(.degrees(-90))   // start at 12 o'clock, not 3
-        .aspectRatio(1, contentMode: .fit)
-    }
-
-    private var gap: CGFloat {
-        shares.count > 1 ? 0.005 : 0
-    }
-}
-
 /// Pushed from the "Split Mix" tile: every split you've trained, ranked.
+///
+/// The hero used to be a donut in shades of the accent. Both halves of that
+/// were wrong — see `SplitScaleBar` for the chart, `BP.Color.traces` for the
+/// colour — and it's a scale bar in trace hues now.
 struct SplitMixView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
@@ -68,38 +42,41 @@ struct SplitMixView: View {
     }
 
     private var chart: some View {
-        SplitDonut(shares: shares, lineWidth: 26)
-            // Caps the donut on a big phone while still shrinking on a small
-            // one — aspectRatio(1) inside SplitDonut keeps it circular either way.
-            .frame(maxWidth: 260)
-            .overlay {
-                VStack(spacing: 0) {
-                    Text("\(vm.workouts.count)")
-                        .font(BP.Font.figure)
-                        .foregroundStyle(BP.Color.textPrimary)
-                    Text("sessions")
-                        .bpLabel(BP.Color.textTertiary)
-                }
+        VStack(alignment: .leading, spacing: BP.Space.sm) {
+            HStack {
+                Text("Sessions").bpLabel()
+                Spacer(minLength: BP.Space.sm)
+                Text("\(vm.workouts.count) total")
+                    .bpLabel(BP.Color.textTertiary)
             }
-            .padding(.top, BP.Space.sm)
+
+            SplitScaleBar(shares: shares, palette: palette, height: 34)
+            SplitScaleRule()
+        }
+        .bpPanel()
     }
 
     private var breakdown: some View {
         VStack(spacing: 0) {
             ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
                 if index > 0 { BPRule(faint: true) }
-                row(for: share, index: index)
+                row(for: share)
             }
         }
         .bpPanel(padding: 0)
     }
 
-    private func row(for share: SplitShare, index: Int) -> some View {
+    private func row(for share: SplitShare) -> some View {
         HStack(spacing: BP.Space.md) {
-            // Swatch ties the row to its arc.
-            Rectangle()
-                .fill(BP.Color.accentShade(index, of: shares.count))
-                .frame(width: 10, height: 10)
+            // The swatch carries the token as well as the colour, so this row
+            // is the legend for both the bar above and the calendar's cells.
+            Text(palette.token(for: share.split))
+                .font(BP.Font.micro)
+                .foregroundStyle(palette.onTrace)
+                .padding(.horizontal, BP.Space.xs)
+                .padding(.vertical, 2)
+                .background(palette.color(for: share.split))
+                .fixedSize()
 
             Text(share.split.name)
                 .font(BP.Font.body)
@@ -138,7 +115,7 @@ struct SplitMixView: View {
         .padding(BP.Space.xl)
     }
 
-    private var shares: [SplitShare] {
-        vm.workouts.splitShares
-    }
+    private var shares: [SplitShare] { vm.workouts.splitShares }
+
+    private var palette: SplitPalette { SplitPalette(vm.workouts) }
 }

@@ -1,0 +1,139 @@
+//
+//  SplitPalette.swift
+//  WorkoutTracker
+//
+//  Created by Cem Beyenal on 8/26/26.
+//
+
+import SwiftUI
+
+/// How a split is marked wherever it appears — one colour and one short stamp,
+/// resolved once from the history and handed to every screen that draws splits.
+///
+/// It exists so the calendar, the split scale bar and the ranked rows cannot
+/// disagree. A split that is amber on one screen and amber on the next reads as
+/// one thing; the same split in two colours reads as two, and that is the
+/// failure mode that makes a design system feel broken.
+///
+/// The colour is never load-bearing on its own: `token` rides along on every
+/// mark, so the whole thing still works in greyscale or for a colour-blind
+/// reader. That's also why five hues is enough — the sixth split onward is
+/// `traceOther`, told apart by its letters.
+struct SplitPalette {
+
+    private let seniority: [String: Int]
+    private let tokens: [String: String]
+
+    init(_ history: [Workout]) {
+        seniority = history.splitSeniority
+        tokens = history.splitTokens
+    }
+
+    func color(for split: Split) -> Color {
+        // A split with no history can't have a rank; it also can't be on a
+        // chart, so this only catches previews and empty states.
+        BP.Color.trace(seniority[split.id] ?? .max)
+    }
+
+    /// `PUS` · `CB` — falls back to the split's own initials if it somehow
+    /// isn't in the history this palette was built from.
+    func token(for split: Split) -> String {
+        tokens[split.id] ?? String(split.name.prefix(2)).uppercased()
+    }
+
+    /// Legible text to print *on top of* a trace fill. The traces are all light
+    /// tints, so this is always the dark ground.
+    var onTrace: Color { BP.Color.base }
+}
+
+// MARK: - Scale bar
+
+/// Share of training as a segmented measuring scale.
+///
+/// Replaced a donut. Length along a common baseline is the most precisely read
+/// encoding there is; angle is one of the least, and a slice under ~8% of a
+/// donut is a sliver too thin to carry a label — which is why that chart needed
+/// a legend table underneath to be usable at all. A ruled scale also happens to
+/// be the more honest object for this theme than a pie.
+struct SplitScaleBar: View {
+
+    let shares: [SplitShare]
+    let palette: SplitPalette
+    var height: CGFloat = 28
+    /// Stamps each segment with its token where the segment is wide enough to
+    /// hold one. Off on the History tile, where nothing is.
+    var showsTokens = true
+
+    /// A hairline of ground between segments so two neighbouring fills read as
+    /// two bars rather than one gradient.
+    private let gap: CGFloat = 1.5
+
+    var body: some View {
+        GeometryReader { proxy in
+            let total = proxy.size.width
+
+            HStack(spacing: gap) {
+                ForEach(shares) { share in
+                    let width = segmentWidth(share, total: total)
+
+                    Rectangle()
+                        .fill(palette.color(for: share.split))
+                        .frame(width: width)
+                        .overlay {
+                            // 26pt is about where three monospaced caption2
+                            // characters stop fitting; below it the segment is
+                            // left plain and the rows underneath name it.
+                            if showsTokens, width >= 26 {
+                                Text(palette.token(for: share.split))
+                                    .font(BP.Font.micro)
+                                    .foregroundStyle(palette.onTrace)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                        }
+                }
+            }
+            .frame(width: total, alignment: .leading)
+        }
+        .frame(height: height)
+        .bpWell(padding: 2)
+    }
+
+    /// Laid out from the share's own arc positions rather than by summing
+    /// fractions, so rounding can't leave a gap at the right-hand end.
+    private func segmentWidth(_ share: SplitShare, total: CGFloat) -> CGFloat {
+        let usable = total - gap * CGFloat(Swift.max(0, shares.count - 1))
+        return Swift.max(0, (share.end - share.start) * usable)
+    }
+}
+
+/// Quarter ticks under the scale bar, so it reads as an instrument scale rather
+/// than a progress indicator.
+///
+/// Ticks only, no numbers: a row of five labels can't be aligned to five ticks
+/// without either fixed-width text frames — which break at large Dynamic Type —
+/// or a custom layout, and the exact percentages are already spelled out on the
+/// rows below. The ticks are the part that carries meaning at a glance.
+struct SplitScaleRule: View {
+
+    private let stops = 4
+
+    var body: some View {
+        GeometryReader { proxy in
+            Path { path in
+                for stop in 0...stops {
+                    let x = proxy.size.width * CGFloat(stop) / CGFloat(stops)
+                    // Nudged inward at the ends so the outermost ticks aren't
+                    // half-clipped by the frame.
+                    let clamped = Swift.min(Swift.max(x, 0.5), proxy.size.width - 0.5)
+                    path.move(to: CGPoint(x: clamped, y: 0))
+                    path.addLine(to: CGPoint(x: clamped, y: proxy.size.height))
+                }
+            }
+            // Brighter and taller than a hairline: at `hairline` weight over 4pt
+            // these read as dust on the panel rather than as a scale.
+            .stroke(BP.Color.accent.opacity(0.35), lineWidth: 1)
+        }
+        .frame(height: 7)
+    }
+}

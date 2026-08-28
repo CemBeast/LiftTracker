@@ -12,12 +12,18 @@ import SwiftUI
 // The avatar: an orthographic front elevation of a human figure, drawn in
 // cyan line-work on the blueprint grid.
 //
-// The silhouette is not parametric. It's a morph between two real bodies —
-// see `BodyOutline`, traced from the reference images — because a figure built
-// out of hand-guessed half-widths reads as a mannequin no matter how carefully
-// the numbers are tuned. A real outline carries dozens of small inflections
-// (the delt cap, the bicep peak, the sweep of the quad, the calf) that nobody
-// reproduces from memory.
+// The silhouette's *shape* is traced, not parametric — see `BodyOutline`. A
+// figure built out of hand-guessed half-widths reads as a mannequin no matter
+// how carefully the numbers are tuned; a real outline carries dozens of small
+// inflections (the delt cap, the bicep peak, the sweep of the quad, the calf)
+// that nobody reproduces from memory.
+//
+// Its *growth* is parametric, applied to that one traced body. An earlier build
+// morphed between two different photographs and the figure changed skeleton as
+// it grew — and, worse, scaled every part by roughly the same amount, so the
+// waist widened as fast as the shoulders. Shoulder-to-waist came out at 1.45 at
+// both ends: the figure inflated instead of developing. One body plus an
+// anatomical growth profile fixes both, and the V-taper is the whole point.
 //
 // Training then shows up two ways, and the second matters more than the first:
 //

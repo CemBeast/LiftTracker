@@ -14,7 +14,22 @@ S = ("/private/tmp/claude-501/-Users-cem-Documents-Personal-Stuff-Personal-Codin
 CANVAS_H = 400.0
 
 # Points per segment: crown->fingertip, fingertip->armpit, armpit->toe, toe->crotch
-SEG_N = [20, 11, 20, 7]
+#
+# Generous, because resampling is curvature-weighted (see `resample`) and the
+# extremities are where the curvature is. The old budget of [20, 11, 20, 7] put
+# roughly two points on the hand and two on the foot, which is why both came out
+# as wedges. Nothing needs these counts to match another trace any more — the
+# developed endpoint is derived from this one, not traced separately.
+SEG_N = [30, 18, 30, 10]
+CURV = 2.0                 # how hard sampling is pulled toward curvature
+
+# Where the legs should visibly part, as a fraction of body height.
+#
+# Detected separation is not the crotch: this figure stands with its legs
+# together, so the adductors touch and the mask's first central gap opens at 64%
+# of height, which draws a long torso on short legs. A standing figure's legs
+# read as parting around 55%.
+CROTCH_FRAC = 0.55
 
 
 def disk(r):
@@ -44,6 +59,14 @@ def body_mask(path, upscale=1):
     # opening restores what it erodes.
     r = max(3, int(round(min(m.shape) * 0.004)))
     m = ndimage.binary_opening(m, disk(r))
+
+    # Fuse the splayed fingers (and the toes) into a mitten *here*, on the mask,
+    # where a closing bridges the gaps between them and leaves everything else
+    # alone. This used to be done by widening the contour smoothing instead,
+    # which rounded the fingers but also flattened the hands and feet off the
+    # outline entirely — the arms ended in a spike at mid-thigh and the foot
+    # collapsed to a wedge pointing at the centreline.
+    m = ndimage.binary_closing(m, disk(max(3, int(round(m.shape[1] * 0.012)))))
     lab, n = ndimage.label(m)
     if n > 1:
         sizes = ndimage.sum(m, lab, range(1, n + 1))
@@ -82,23 +105,44 @@ def moore_trace(mask):
     return np.array(contour, float)[:, ::-1]      # -> (x, y)
 
 
-def resample(pts, n):
+def resample(pts, n, curv=CURV):
+    """Resample to n points, biased toward curvature rather than pure arc length.
+
+    Even spacing spends its budget on whatever is longest — the shin, the
+    forearm, the flank — and starves the parts that carry the shape. Weighting
+    by turning angle moves points to the knuckles, heel, toe, delt cap and calf,
+    which is where a silhouette is actually read.
+    """
     seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
     t = np.concatenate([[0], np.cumsum(seg)])
     if t[-1] == 0:
         return np.repeat(pts[:1], n, axis=0)
-    want = np.linspace(0, t[-1], n)
-    return np.stack([np.interp(want, t, pts[:, 0]),
-                     np.interp(want, t, pts[:, 1])], axis=1)
+
+    cost = t
+    if curv > 0 and len(pts) > 8:
+        d = np.diff(pts, axis=0)
+        u = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+        ang = np.zeros(len(pts))
+        ang[1:-1] = np.arccos(np.clip((u[:-1] * u[1:]).sum(1), -1, 1))
+        # Blur the turning angle so density varies smoothly; a raw per-vertex
+        # angle on a pixel outline is mostly stair-step noise.
+        w = max(3, (len(pts) // 60) | 1)
+        ang = np.convolve(ang, np.ones(w) / w, "same")
+        dens = 1.0 + curv * ang / max(ang.mean(), 1e-9)
+        cost = np.concatenate([[0], np.cumsum(seg * 0.5 * (dens[:-1] + dens[1:]))])
+
+    want = np.linspace(0, cost[-1], n)
+    s = np.interp(want, cost, t)
+    return np.stack([np.interp(s, t, pts[:, 0]),
+                     np.interp(s, t, pts[:, 1])], axis=1)
 
 
-def smooth_closed(c, frac=0.011):
+def smooth_closed(c, frac=0.0035):
     """Circular moving average over the outline.
 
-    Removes pixel stair-stepping, and more importantly rounds the untrained
-    chart's separated fingers into a single mitten — otherwise arc-length
-    resampling spends most of the hand's points on finger detail that the
-    jacked reference (a closed fist) has no counterpart for.
+    Narrow — just enough to take the pixel stair-stepping off. Fusing the
+    fingers is `body_mask`'s job now; doing it here needed a window so wide it
+    took the hands and feet with it.
     """
     w = max(3, int(len(c) * frac) | 1)
     k = np.ones(w) / w
@@ -200,8 +244,30 @@ def half_profile(path, upscale=1):
     for i, k in enumerate(SEG_N):
         piece = resample(half[cuts[i]:cuts[i + 1] + 1], k + 1)
         out.append(piece[:-1] if i < len(SEG_N) - 1 else piece)
-    return np.concatenate(out), half, dict(finger=finger, armpit=armpit,
-                                           toe=toe, n=n, reach=reach)
+    pts = np.concatenate(out)
+
+    # Lift the crotch to where a standing figure's legs actually part, by
+    # stretching the inner-leg chain about the fixed toe. The outer silhouette
+    # is untouched; only the height at which the gap opens changes.
+    TOE_I = sum(SEG_N[:3])
+    y0, y1 = pts[TOE_I, 1], pts[-1, 1]
+    target = CANVAS_H * CROTCH_FRAC
+    if abs(y1 - y0) > 1e-6:
+        pts[TOE_I:, 1] = y0 + (pts[TOE_I:, 1] - y0) * (target - y0) / (y1 - y0)
+
+    # Force each chain monotone in y. The inner ankle is concave, so a few
+    # points there can double back on themselves and cross the outline — and
+    # `BodyGeometry.edge` already assumes these stretches are monotone, so a
+    # backtrack silently corrupts every landmark measured off them.
+    bounds = [0, cuts and SEG_N[0], sum(SEG_N[:2]), TOE_I, len(pts) - 1]
+    for a, b, down in ((0, bounds[1], True), (bounds[1], bounds[2], False),
+                       (bounds[2], TOE_I, True), (TOE_I, len(pts) - 1, False)):
+        run = pts[a:b + 1, 1]
+        pts[a:b + 1, 1] = np.maximum.accumulate(run) if down \
+            else np.minimum.accumulate(run)
+
+    return pts, half, dict(finger=finger, armpit=armpit, toe=toe, n=n,
+                           reach=reach)
 
 
 if __name__ == "__main__":
