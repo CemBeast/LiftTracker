@@ -156,6 +156,31 @@ struct ActiveWorkoutView: View {
                 toggle: { toggle(entry.id, isExpanded: isExpanded) }
             ) {
                 HStack(spacing: 0) {
+                    // Added weight is a property of the exercise, not of one
+                    // set, so its switch lives here with the other per-exercise
+                    // controls rather than on every row — which also keeps the
+                    // rows narrow enough for "REPS" to fit on an SE.
+                    // Only while the panel is open: collapsed, the column it
+                    // switches isn't on screen, and clearing a belt weight you
+                    // can't see is exactly the silent edit this is meant to
+                    // replace.
+                    if isExpanded, entry.exercise.loading != .external {
+                        let isOpen = showsWeightColumn(for: entry)
+                        Button {
+                            toggleWeightColumn(for: entry, isOpen: isOpen)
+                        } label: {
+                            Text(isOpen ? "[\u{2212}WT]" : "[+WT]")
+                                .bpLabel(isOpen ? BP.Color.accent.opacity(0.8)
+                                                : BP.Color.textTertiary)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(height: 28)
+                                .padding(.horizontal, BP.Space.xs)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     // Swap which version you're logging without losing the sets
                     // — the bar was taken, so this becomes a dumbbell press.
                     if swappableMovement(for: entry) != nil {
@@ -191,13 +216,7 @@ struct ActiveWorkoutView: View {
 
                 ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in
                     SetRow(number: index + 1, set: set, entryID: entry.id,
-                           showsAdded: showsWeight) {
-                        // Discarded: `insert` returns a tuple, which the
-                        // animation closure would otherwise try to return.
-                        withAnimation(.snappy(duration: 0.2)) {
-                            _ = showingWeight.insert(entry.id)
-                        }
-                    }
+                           showsAdded: showsWeight)
                 }
 
                 Button("+ Set") { addSet(to: entry) }
@@ -250,6 +269,25 @@ struct ActiveWorkoutView: View {
     /// already showing the field rather than hiding the number it just copied.
     private func showsWeightColumn(for entry: ExerciseEntry) -> Bool {
         showingWeight.contains(entry.id) || entry.sets.contains { $0.kind.added != 0 }
+    }
+
+    /// `[+WT]` / `[−WT]`. Closing clears the belt weight off every set in the
+    /// entry, which is also what makes closing *stick*: the column reopens
+    /// itself for any set still carrying a load, so hiding alone would snap
+    /// straight back open — and that prefilled `+45` is exactly the case you're
+    /// trying to get rid of when you tap it.
+    ///
+    /// `isOpen` is passed in rather than recomputed because the button's label
+    /// is drawn from the same value; deriving it twice could disagree.
+    private func toggleWeightColumn(for entry: ExerciseEntry, isOpen: Bool) {
+        withAnimation(.snappy(duration: 0.2)) {
+            if isOpen {
+                showingWeight.remove(entry.id)
+                vm.clearAddedWeight(inEntry: entry.id)
+            } else {
+                showingWeight.insert(entry.id)
+            }
+        }
     }
 
     private func toggle(_ id: UUID, isExpanded: Bool) {

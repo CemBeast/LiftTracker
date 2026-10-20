@@ -249,6 +249,25 @@ import Observation
         saveActive()
     }
 
+    /// Drop the belt weight from every set in an entry — what `[−WT]`
+    /// does when you close an exercise's weight column.
+    ///
+    /// The column closing has to *clear* the load, not just hide it: a hidden
+    /// `+45` would keep counting toward volume with nothing on screen saying
+    /// so. The cost is that reopening the column means retyping the number,
+    /// which is the right way round — a visible zero beats a silent one.
+    func clearAddedWeight(inEntry entryID: UUID) {
+        guard let i = entryIndex(entryID), let sets = activeWorkout?.entries[i].sets
+        else { return }
+
+        // Read into a local first, as in `changeVariant`: mapping
+        // `entries[i].sets` straight back onto itself traps on exclusive access.
+        activeWorkout?.entries[i].sets = sets.map {
+            WorkoutSet(id: $0.id, kind: $0.kind.settingAdded(0))
+        }
+        saveActive()
+    }
+
     func deleteSet(_ setID: UUID, fromEntry entryID: UUID) {
         guard let i = entryIndex(entryID) else { return }
         activeWorkout?.entries[i].sets.removeAll { $0.id == setID }

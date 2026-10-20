@@ -26,9 +26,8 @@ struct SetRow: View {
     /// field, even the ones sitting at zero. Otherwise a single unweighted set
     /// would shunt its reps out of the column the others line up in — and
     /// columns lining up is the entire point of the monospaced type.
+    /// Switched by the `[+WT]`/`[−WT]` button in the exercise's header.
     let showsAdded: Bool
-    /// Called by `[+WT]`, which opens the column for the whole exercise.
-    let revealAdded: () -> Void
 
     @Environment(WorkoutViewModel.self) private var vm
 
@@ -46,18 +45,6 @@ struct SetRow: View {
             fields
 
             Spacer(minLength: 0)
-
-            // Kept out of `fields` and past the spacer so revealing the weight
-            // doesn't shove the reps field sideways.
-            if set.kind.takesAddedWeight && !showsAdded {
-                Button(action: revealAdded) {
-                    Text("[+WT]")
-                        .bpLabel(BP.Color.textTertiary)
-                        .frame(height: 28)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
 
             // Replaces swipe-to-delete: this row no longer lives in a `List`,
             // and an explicit target works the same everywhere it's reused.
