@@ -18,6 +18,7 @@ struct BPHeader<Trailing: View>: View {
     var subtitle: String?
     /// Draws a `[<]` before the title. Required on any pushed screen, since the
     /// system navigation bar is hidden app-wide and takes its back button with it.
+    /// (The edge swipe-back it also takes is restored in `BPSwipeBack.swift`.)
     var onBack: (() -> Void)?
     @ViewBuilder var trailing: Trailing
 
