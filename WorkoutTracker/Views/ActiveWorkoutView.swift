@@ -29,13 +29,21 @@ struct ActiveWorkoutView: View {
     /// The entry whose variant is being swapped, if any.
     @State private var changingVariant: ExerciseEntry?
 
+    /// While typing, Discard/Finish would ride up on top of the keyboard and
+    /// eat the rows you're trying to see — and neither is something you want
+    /// mid-number. Hidden until the keyboard goes away.
+    @State private var keyboardVisible = false
+
     var body: some View {
         NavigationStack {
             Group {
                 if let workout = vm.activeWorkout {
                     log(for: workout)
                         .safeAreaInset(edge: .top, spacing: 0) { header(for: workout) }
-                        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if !keyboardVisible { actions }
+                        }
+                        .trackingKeyboard($keyboardVisible)
                         .sheet(isPresented: $showingPicker) {
                             ExercisePickerView(
                                 split: workout.split,
@@ -127,7 +135,11 @@ struct ActiveWorkoutView: View {
 
     private func log(for workout: Workout) -> some View {
         ScrollView {
-            LazyVStack(spacing: BP.Space.md) {
+            // Eager, not lazy: when the keyboard opens the viewport shrinks,
+            // and a LazyVStack would release the row holding the focused
+            // field mid-scroll — dropping focus and the keyboard with it.
+            // A session is a dozen panels at most, so laziness buys nothing.
+            VStack(spacing: BP.Space.md) {
                 ForEach(workout.entries) { entry in
                     panel(for: entry)
                 }

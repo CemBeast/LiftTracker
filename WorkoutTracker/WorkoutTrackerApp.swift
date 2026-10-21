@@ -21,6 +21,11 @@ struct WorkoutTrackerApp: App {
                 // follows the color scheme. Pinning it dark keeps those from
                 // flashing white on a light-mode device.
                 .preferredColorScheme(.dark)
+                // Number pads have no return key, so dragging the content down
+                // is the way out. Set once here: it flows through the
+                // environment to every ScrollView in the app, sheets included,
+                // so new fields get it without remembering to.
+                .scrollDismissesKeyboard(.interactively)
         }
     }
 }
