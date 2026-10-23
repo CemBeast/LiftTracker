@@ -7,17 +7,16 @@
 
 import SwiftUI
 
-/// One editable set inside the active workout, laid out as a numbered readout.
+/// One editable set, laid out as a numbered readout.
 ///
-/// `activeWorkout` is `private(set)` on the view model, so these text fields
-/// can't bind straight to the model. Each field builds a `Binding` whose setter
-/// calls `vm.updateSet` instead — a little more code, but it means every edit
-/// goes through the view model and gets autosaved.
+/// The row never writes to the model itself. Each field builds a `Binding`
+/// whose setter hands the new `SetKind` to `update`, and the owner decides
+/// where it lands: the active session (autosaved through the view model) or
+/// a past workout's unsaved draft. That's what lets one row serve both.
 struct SetRow: View {
 
     let number: Int
     let set: WorkoutSet
-    let entryID: UUID
 
     /// Whether this exercise is showing its belt-weight column.
     ///
@@ -29,7 +28,8 @@ struct SetRow: View {
     /// Switched by the `[+WT]`/`[−WT]` button in the exercise's header.
     let showsAdded: Bool
 
-    @Environment(WorkoutViewModel.self) private var vm
+    let update: (SetKind) -> Void
+    let delete: () -> Void
 
     /// Which way the belt-weight toggle points while the field reads zero —
     /// the only state `addedIsNegative` can't derive. See `addedField`.
@@ -48,9 +48,7 @@ struct SetRow: View {
 
             // Replaces swipe-to-delete: this row no longer lives in a `List`,
             // and an explicit target works the same everywhere it's reused.
-            Button {
-                vm.deleteSet(set.id, fromEntry: entryID)
-            } label: {
+            Button(action: delete) {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(BP.Color.textTertiary)
@@ -175,7 +173,7 @@ struct SetRow: View {
             return 0
         } set: { newValue in
             guard case .weighted(_, let reps) = set.kind else { return }
-            vm.updateSet(set.id, inEntry: entryID, to: .weighted(weight: newValue, reps: reps))
+            update(.weighted(weight: newValue, reps: reps))
         }
     }
 
@@ -189,9 +187,9 @@ struct SetRow: View {
         } set: { newValue in
             switch set.kind {
             case .weighted(let weight, _):
-                vm.updateSet(set.id, inEntry: entryID, to: .weighted(weight: weight, reps: newValue))
+                update(.weighted(weight: weight, reps: newValue))
             case .bodyweight(_, let added):
-                vm.updateSet(set.id, inEntry: entryID, to: .bodyweight(reps: newValue, added: added))
+                update(.bodyweight(reps: newValue, added: added))
             case .timed:
                 break   // timed sets have no reps
             }
@@ -204,13 +202,13 @@ struct SetRow: View {
             return 0
         } set: { newValue in
             guard case .timed(_, let added) = set.kind else { return }
-            vm.updateSet(set.id, inEntry: entryID, to: .timed(seconds: newValue, added: added))
+            update(.timed(seconds: newValue, added: added))
         }
     }
 
     private var added: Binding<Double> {
         Binding { set.kind.added } set: { newValue in
-            vm.updateSet(set.id, inEntry: entryID, to: set.kind.settingAdded(newValue))
+            update(set.kind.settingAdded(newValue))
         }
     }
 
@@ -226,7 +224,7 @@ struct SetRow: View {
 /// The same row, read-only — used when looking back at a finished workout.
 ///
 /// A separate view rather than a flag on `SetRow`: the editable version needs
-/// the view model and an entry id to write through, and history has neither.
+/// somewhere to write through, and a read-back has nowhere to send edits.
 struct SetReadout: View {
 
     let number: Int

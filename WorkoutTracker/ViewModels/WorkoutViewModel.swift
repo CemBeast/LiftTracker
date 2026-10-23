@@ -179,7 +179,7 @@ import Observation
     func finishWorkout() {
         guard var workout = activeWorkout else { return }
 
-        workout.entries.removeAll { $0.sets.isEmpty }
+        workout.dropEmptyEntries()
         if !workout.entries.isEmpty {
             workouts.append(workout)
             saveHistory()
@@ -196,92 +196,40 @@ import Observation
 
     // MARK: - Editing the active workout
 
-    func addExercise(_ exercise: Variant) {
-        guard activeWorkout != nil else { return }
-        activeWorkout?.entries.append(ExerciseEntry(exercise: exercise))
-        saveActive()
-    }
-
-    /// Swap which variant an entry is logging — the barbell was taken, so the
-    /// bench press you started becomes a dumbbell bench press.
+    /// Applies an edit to the session in progress and autosaves it.
     ///
-    /// The sets stay put unless the *shape* of a set changes with the swap
-    /// (parallel-bar dips to the dip machine, bodyweight lunges to dumbbell
-    /// ones). Then each row is recast, keeping its reps and zeroing the load.
-    /// Rows are never dropped: losing your place mid-session over a change of
-    /// implement would be worse than a couple of numbers to retype.
-    func changeVariant(ofEntry entryID: UUID, to variant: Variant) {
-        guard let i = entryIndex(entryID),
-              let previous = activeWorkout?.entries[i].exercise,
-              previous.id != variant.id
-        else { return }
-
-        activeWorkout?.entries[i].exercise = variant
-
-        // Read into a local first: assigning the mapped result straight back
-        // would read and write `entries[i].sets` in one expression, which traps
-        // on exclusive access.
-        if previous.loading != variant.loading, let sets = activeWorkout?.entries[i].sets {
-            activeWorkout?.entries[i].sets = sets.map {
-                WorkoutSet(id: $0.id, kind: $0.kind.recast(to: variant.loading))
-            }
-        }
-
+    /// The edits themselves are mutating methods on `Workout` (see
+    /// `WorkoutEditing.swift`), so a past workout's edit mode can run exactly
+    /// the same ones on a private draft that only reaches disk on Save.
+    func editActive(_ change: (inout Workout) -> Void) {
+        guard var workout = activeWorkout else { return }
+        change(&workout)
+        activeWorkout = workout
         saveActive()
-    }
-
-    func removeEntry(_ entryID: UUID) {
-        activeWorkout?.entries.removeAll { $0.id == entryID }
-        saveActive()
-    }
-
-    func addSet(_ kind: SetKind, toEntry entryID: UUID) {
-        guard let i = entryIndex(entryID) else { return }
-        activeWorkout?.entries[i].sets.append(WorkoutSet(kind: kind))
-        saveActive()
-    }
-
-    func updateSet(_ setID: UUID, inEntry entryID: UUID, to kind: SetKind) {
-        guard let i = entryIndex(entryID),
-              let j = activeWorkout?.entries[i].sets.firstIndex(where: { $0.id == setID })
-        else { return }
-        activeWorkout?.entries[i].sets[j].kind = kind
-        saveActive()
-    }
-
-    /// Drop the belt weight from every set in an entry — what `[−WT]`
-    /// does when you close an exercise's weight column.
-    ///
-    /// The column closing has to *clear* the load, not just hide it: a hidden
-    /// `+45` would keep counting toward volume with nothing on screen saying
-    /// so. The cost is that reopening the column means retyping the number,
-    /// which is the right way round — a visible zero beats a silent one.
-    func clearAddedWeight(inEntry entryID: UUID) {
-        guard let i = entryIndex(entryID), let sets = activeWorkout?.entries[i].sets
-        else { return }
-
-        // Read into a local first, as in `changeVariant`: mapping
-        // `entries[i].sets` straight back onto itself traps on exclusive access.
-        activeWorkout?.entries[i].sets = sets.map {
-            WorkoutSet(id: $0.id, kind: $0.kind.settingAdded(0))
-        }
-        saveActive()
-    }
-
-    func deleteSet(_ setID: UUID, fromEntry entryID: UUID) {
-        guard let i = entryIndex(entryID) else { return }
-        activeWorkout?.entries[i].sets.removeAll { $0.id == setID }
-        saveActive()
-    }
-
-    private func entryIndex(_ entryID: UUID) -> Int? {
-        activeWorkout?.entries.firstIndex { $0.id == entryID }
     }
 
     // MARK: - History
 
     func delete(_ workoutID: UUID) {
         workouts.removeAll { $0.id == workoutID }
+        saveHistory()
+    }
+
+    /// Commits an edited copy of a finished workout — the Save in its edit
+    /// mode. Replaces the stored one by id, dropping unlogged exercises the
+    /// same way `finishWorkout` does.
+    ///
+    /// A workout edited down to nothing is refused rather than saved empty.
+    /// Save is disabled in that case anyway; this is the backstop. Deleting a
+    /// workout stays an explicit action on the Recent list.
+    func saveEdits(to workout: Workout) {
+        var workout = workout
+        workout.dropEmptyEntries()
+        guard !workout.entries.isEmpty,
+              let i = workouts.firstIndex(where: { $0.id == workout.id })
+        else { return }
+
+        workouts[i] = workout
         saveHistory()
     }
 
@@ -295,8 +243,12 @@ import Observation
     ///
     /// Keyed on the variant rather than the movement on purpose: incline
     /// dumbbell should never prefill you with what you flat-barbell pressed.
-    func lastPerformance(of exercise: Variant) -> [WorkoutSet]? {
-        for workout in recentWorkouts {
+    ///
+    /// `before` is the date of the workout asking. When you edit an old
+    /// session, that keeps "last time" meaning the session *before* it, not
+    /// that session itself or anything you logged since.
+    func lastPerformance(of exercise: Variant, before date: Date = .distantFuture) -> [WorkoutSet]? {
+        for workout in recentWorkouts where workout.date < date {
             if let entry = workout.entries.first(where: { $0.exercise.id == exercise.id }),
                !entry.sets.isEmpty {
                 return entry.sets

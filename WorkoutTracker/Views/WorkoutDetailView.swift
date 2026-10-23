@@ -7,15 +7,19 @@
 
 import SwiftUI
 
-/// A finished workout, read back exercise by exercise.
+/// A finished workout, read back exercise by exercise — and, behind `[EDIT]`,
+/// editable exactly as if you were logging it.
 ///
 /// Uses the same `ExerciseHeader` as the active workout on purpose: an exercise
 /// and its sets look and behave the same whether you're logging it or reviewing
 /// it, so tapping the name folds it open or shut in both places.
 struct WorkoutDetailView: View {
 
+    /// The copy the Recent list handed over. Only the id is trusted after a
+    /// Save — see `saved`.
     let workout: Workout
 
+    @Environment(WorkoutViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
     /// Starts fully collapsed — the point of this screen is to scan the day's
@@ -24,33 +28,121 @@ struct WorkoutDetailView: View {
     /// arrive open.
     @State private var expanded: Set<UUID> = []
 
+    /// The edit in progress: a private copy of the workout, or `nil` while
+    /// just reading.
+    ///
+    /// Held in this view's state rather than the view model so "leave without
+    /// saving" needs no code at all — popping the screen destroys the draft
+    /// with it, and nothing reached disk. Switching tabs doesn't count as
+    /// leaving: the TabView keeps this screen alive, draft included.
+    @State private var draft: Workout?
+
+    /// Hides Cancel/Save while typing, same as Discard/Finish on the log.
+    @State private var keyboardVisible = false
+
+    /// The stored version, looked up live. The list handed us a snapshot, and
+    /// after a Save that snapshot would show the pre-edit workout.
+    private var saved: Workout {
+        vm.workouts.first { $0.id == workout.id } ?? workout
+    }
+
     var body: some View {
+        Group {
+            if let draft {
+                WorkoutLog(workout: draft, edit: editDraft)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if !keyboardVisible { editActions(for: draft) }
+                    }
+            } else {
+                readBack
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .trackingKeyboard($keyboardVisible)
+        .bpScreen()
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        let shown = draft ?? saved
+
+        return BPHeader(title: shown.split.name,
+                        subtitle: subtitle(for: shown),
+                        // While editing, back is "leave without saving" — the
+                        // draft dies with the screen.
+                        onBack: { dismiss() }) {
+            HStack(spacing: BP.Space.md) {
+                if draft == nil {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { draft = saved }
+                    } label: {
+                        Text("[EDIT]")
+                            .font(BP.Font.readout)
+                            .foregroundStyle(BP.Color.textSecondary)
+                            .lineLimit(1)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                BPStamp(text: shown.date.bpStamp)
+            }
+        }
+    }
+
+    /// Prefixed with "editing" while a draft is open, so the mode is named on
+    /// screen and not only implied by the bar at the bottom.
+    private func subtitle(for workout: Workout) -> String {
+        var parts = ["\(workout.entries.count) ex", "\(workout.entries.setCount) sets"]
+        if workout.entries.volume > 0 {
+            parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
+        }
+        if draft != nil { parts.insert("Editing", at: 0) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Editing
+
+    /// Where `WorkoutLog` sends each change: into the draft, never to disk.
+    private func editDraft(_ change: (inout Workout) -> Void) {
+        guard var edited = draft else { return }
+        change(&edited)
+        draft = edited
+    }
+
+    private func editActions(for draft: Workout) -> some View {
+        WorkoutActionBar {
+            Button("Cancel") {
+                withAnimation(.snappy(duration: 0.2)) { self.draft = nil }
+            }
+            .buttonStyle(.bp)
+
+            Button("Save") {
+                vm.saveEdits(to: draft)
+                withAnimation(.snappy(duration: 0.2)) { self.draft = nil }
+            }
+            .buttonStyle(.bpFilled)
+            // Same rule as Finish: an empty workout isn't something to save.
+            // To get rid of a session, delete it from the Recent list.
+            .disabled(!draft.hasLoggedSets)
+            .opacity(draft.hasLoggedSets ? 1 : 0.35)
+        }
+    }
+
+    // MARK: - Reading back
+
+    private var readBack: some View {
         ScrollView {
             LazyVStack(spacing: BP.Space.md) {
-                ForEach(workout.entries) { entry in
+                ForEach(saved.entries) { entry in
                     panel(for: entry)
                 }
             }
             .padding(.horizontal, BP.Space.lg)
             .padding(.vertical, BP.Space.md)
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: workout.split.name,
-                     subtitle: subtitle,
-                     onBack: { dismiss() }) {
-                BPStamp(text: workout.date.bpStamp)
-            }
-        }
-        .bpScreen()
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private var subtitle: String {
-        var parts = ["\(workout.entries.count) ex", "\(workout.entries.setCount) sets"]
-        if workout.entries.volume > 0 {
-            parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
-        }
-        return parts.joined(separator: " · ")
     }
 
     private func panel(for entry: ExerciseEntry) -> some View {
