@@ -26,6 +26,13 @@ struct WorkoutTrackerApp: App {
                 // environment to every ScrollView in the app, sheets included,
                 // so new fields get it without remembering to.
                 .scrollDismissesKeyboard(.interactively)
+                // Green accent app-wide while a session runs. `initial` covers
+                // relaunching into a session left over from a force-quit.
+                .onChange(of: vm.activeWorkout != nil, initial: true) { _, isLive in
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        BPTheme.shared.isLive = isLive
+                    }
+                }
         }
     }
 }

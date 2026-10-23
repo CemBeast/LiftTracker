@@ -17,6 +17,16 @@ import SwiftUI
 // Everything the UI needs to look consistent lives in this file. New screens
 // should reach for these tokens rather than inventing values — see CLAUDE.md.
 
+/// The theme's one piece of state: whether a session is being logged.
+///
+/// Observable so `BP.Color.accent` can be a plain computed token and still
+/// redraw every view when it flips. Driven from `WorkoutTrackerApp` off
+/// `WorkoutViewModel.activeWorkout`; nothing else should set it.
+@Observable final class BPTheme {
+    static let shared = BPTheme()
+    var isLive = false
+}
+
 enum BP {
 
     // MARK: Color
@@ -32,8 +42,21 @@ enum BP {
         /// Inputs and rows that need to read as recessed inside a panel.
         static let well       = SwiftUI.Color(red: 0.027, green: 0.047, blue: 0.098)  // #070C19
 
+        /// The resting accent, and the first trace.
+        static let cyan       = SwiftUI.Color(red: 0.302, green: 0.878, blue: 1.0)    // #4DE0FF
+        /// The accent while a session is being logged — a running instrument's
+        /// phosphor trace. Sits in the gap between lime and cyan, as far from
+        /// `danger` as the wheel allows, so Discard stays the only red thing.
+        static let live       = SwiftUI.Color(red: 0.239, green: 1.0,   blue: 0.659)  // #3DFFA8
+
         /// The one accent. Used for hairlines, active state, and key numbers.
-        static let accent     = SwiftUI.Color(red: 0.302, green: 0.878, blue: 1.0)    // #4DE0FF
+        ///
+        /// Cyan at rest, `live` green app-wide while a session is running, so
+        /// you can tell from any screen that you're mid-workout. Computed
+        /// rather than stored: every view that reads it is reading
+        /// `BPTheme.isLive`, so Observation redraws it on the swap — no view
+        /// has to know the mode exists.
+        static var accent: SwiftUI.Color { BPTheme.shared.isLive ? live : cyan }
         /// Destructive actions — kept desaturated so it doesn't fight the cyan.
         static let danger     = SwiftUI.Color(red: 1.0,   green: 0.361, blue: 0.431)  // #FF5C6E
 
@@ -42,20 +65,20 @@ enum BP {
         static let textTertiary  = SwiftUI.Color(red: 0.290, green: 0.361, blue: 0.455) // #4A5C74
 
         /// Panel borders and dividers.
-        static let hairline      = accent.opacity(0.22)
+        static var hairline: SwiftUI.Color      { accent.opacity(0.22) }
         /// Fainter rule for dividing rows inside a panel.
-        static let hairlineFaint = accent.opacity(0.10)
+        static var hairlineFaint: SwiftUI.Color { accent.opacity(0.10) }
 
         // MARK: Traces
         //
         // The only hues in the app besides the accent and `danger`, and they
         // exist under one rule:
         //
-        //   **Hue is data. Cyan is interface. Red is danger.**
+        //   **Hue is data. The accent is interface. Red is danger.**
         //
         // A trace may fill a chart segment, a calendar cell or a swatch. It may
         // never touch a border, button, header, hairline or icon — all of that
-        // stays cyan, which is what keeps the theme from unravelling into a
+        // stays the accent, which is what keeps the theme from unravelling into a
         // colour-by-numbers app.
         //
         // These replaced an opacity ramp off the accent. Lightness is a
@@ -71,7 +94,9 @@ enum BP {
         /// that, tints on a dark navy ground start colliding for anyone, and
         /// collide immediately for a red-green colour-blind reader.
         static let traces: [SwiftUI.Color] = [
-            accent,                                                    // cyan
+            // Literal cyan, not `accent`: a split's colour is data and must not
+            // turn green because a session started.
+            cyan,                                                      // #4DE0FF cyan
             SwiftUI.Color(red: 0.878, green: 0.694, blue: 0.376),      // #E0B160 amber
             SwiftUI.Color(red: 0.616, green: 0.545, blue: 0.851),      // #9D8BD9 violet
             SwiftUI.Color(red: 0.502, green: 0.769, blue: 0.435),      // #80C46F lime
@@ -149,7 +174,8 @@ enum BP {
 /// The navy field plus its faint drafting grid. Sits behind every screen.
 ///
 /// Drawn as a `Shape` rather than a `Canvas` so SwiftUI can rasterize it once
-/// and reuse it — it never changes, and it's covering the whole display.
+/// and reuse it — it only changes when the accent does (a session starting or
+/// ending), and it's covering the whole display.
 struct BlueprintBackground: View {
 
     var body: some View {

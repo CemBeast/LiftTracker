@@ -51,6 +51,11 @@ near-square corners. It is deliberately not a stock-iOS look.
 3. **Hue is data. Cyan is interface. Red is danger.**
    Cyan carries active state, hairlines, and key numbers. `BP.Color.danger` is
    reserved for destructive actions.
+   **Live mode:** while a session is running, `BP.Color.accent` is phosphor
+   green (`BP.Color.live`) app-wide, switched by `BPTheme.isLive` from
+   `WorkoutTrackerApp`. Always read `accent` (never `cyan`) for interface so
+   the swap reaches it; `BP.Color.cyan` is only for the first trace, which
+   must stay cyan because it's data.
    The **only** other hues are `BP.Color.traces` — five categorical fills
    (cyan, amber, violet, lime, magenta) plus `traceOther` for the sixth
    category onward. A trace may fill a chart segment, a calendar cell, or a

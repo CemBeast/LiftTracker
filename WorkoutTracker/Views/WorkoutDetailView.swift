@@ -43,6 +43,16 @@ struct WorkoutDetailView: View {
     /// Set when `[<]` or a swipe-back is tried with unsaved changes.
     @State private var confirmingLeave = false
 
+    /// Bumped each time a locked `[EDIT]` is tapped; non-nil shows the notice.
+    /// A fresh id per tap restarts the auto-hide timer in `.task(id:)`, so
+    /// tapping again keeps the notice up instead of racing an old timer.
+    @State private var lockNoticeTap: UUID?
+
+    /// No editing history while a session is being logged. Two workouts open
+    /// for editing at once is the kind of thing that ends with a set typed
+    /// into the wrong one.
+    private var isLocked: Bool { vm.activeWorkout != nil }
+
     /// The stored version, looked up live. The list handed us a snapshot, and
     /// after a Save that snapshot would show the pre-edit workout.
     private var saved: Workout {
@@ -75,7 +85,26 @@ struct WorkoutDetailView: View {
                 readBack
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                // Also shown for the whole edit when a session starts while a
+                // draft is already open (from the Workout tab): the draft
+                // can still be cancelled, but not saved, until it ends.
+                if lockNoticeTap != nil || (draft != nil && isLocked) {
+                    lockNotice
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+        .task(id: lockNoticeTap) {
+            guard lockNoticeTap != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            // A cancelled sleep (another tap, or leaving) mustn't hide the
+            // notice the newer tap just put up.
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy(duration: 0.2)) { lockNoticeTap = nil }
+        }
         .trackingKeyboard($keyboardVisible)
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
@@ -101,12 +130,21 @@ struct WorkoutDetailView: View {
                         onBack: leave) {
             HStack(spacing: BP.Space.md) {
                 if draft == nil {
+                    // Greyed but still tappable while locked — `.disabled`
+                    // would swallow the tap, and the tap is what explains why.
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) { draft = saved }
+                        withAnimation(.snappy(duration: 0.2)) {
+                            if isLocked {
+                                lockNoticeTap = UUID()
+                            } else {
+                                draft = saved
+                            }
+                        }
                     } label: {
                         Text("[EDIT]")
                             .font(BP.Font.readout)
-                            .foregroundStyle(BP.Color.textSecondary)
+                            .foregroundStyle(isLocked ? BP.Color.textTertiary
+                                                      : BP.Color.textSecondary)
                             .lineLimit(1)
                             .contentShape(.rect)
                     }
@@ -129,6 +167,32 @@ struct WorkoutDetailView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// "Cannot edit while in an active session", pinned under the header.
+    private var lockNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
+            Image(systemName: "lock")
+                .font(BP.Font.label)
+                .foregroundStyle(BP.Color.accent)
+
+            VStack(alignment: .leading, spacing: BP.Space.xs) {
+                Text("Cannot edit while in an active session")
+                    .bpLabel(BP.Color.textPrimary)
+                Text("Finish or discard your current workout first.")
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textTertiary)
+            }
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 0)
+        }
+        .bpPanel()
+        .bpCornerMarks()
+        .padding(.horizontal, BP.Space.lg)
+        .padding(.vertical, BP.Space.sm)
+        .background(BP.Color.base.opacity(0.97))
+    }
+
     // MARK: - Editing
 
     /// Where `WorkoutLog` sends each change: into the draft, never to disk.
@@ -136,6 +200,10 @@ struct WorkoutDetailView: View {
         guard var edited = draft else { return }
         change(&edited)
         draft = edited
+    }
+
+    private func canSave(_ draft: Workout) -> Bool {
+        draft.hasLoggedSets && !isLocked
     }
 
     private func editActions(for draft: Workout) -> some View {
@@ -152,8 +220,9 @@ struct WorkoutDetailView: View {
             .buttonStyle(.bpFilled)
             // Same rule as Finish: an empty workout isn't something to save.
             // To get rid of a session, delete it from the Recent list.
-            .disabled(!draft.hasLoggedSets)
-            .opacity(draft.hasLoggedSets ? 1 : 0.35)
+            // Locked too if a session was started mid-edit.
+            .disabled(!canSave(draft))
+            .opacity(canSave(draft) ? 1 : 0.35)
         }
     }
 
