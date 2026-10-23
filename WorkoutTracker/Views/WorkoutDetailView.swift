@@ -31,19 +31,37 @@ struct WorkoutDetailView: View {
     /// The edit in progress: a private copy of the workout, or `nil` while
     /// just reading.
     ///
-    /// Held in this view's state rather than the view model so "leave without
-    /// saving" needs no code at all — popping the screen destroys the draft
-    /// with it, and nothing reached disk. Switching tabs doesn't count as
-    /// leaving: the TabView keeps this screen alive, draft included.
+    /// Held in this view's state rather than the view model so leaving without
+    /// saving is just the screen going away — the draft dies with it, and
+    /// nothing reached disk. Switching tabs doesn't count as leaving: the
+    /// TabView keeps this screen alive, draft included.
     @State private var draft: Workout?
 
     /// Hides Cancel/Save while typing, same as Discard/Finish on the log.
     @State private var keyboardVisible = false
 
+    /// Set when `[<]` or a swipe-back is tried with unsaved changes.
+    @State private var confirmingLeave = false
+
     /// The stored version, looked up live. The list handed us a snapshot, and
     /// after a Save that snapshot would show the pre-edit workout.
     private var saved: Workout {
         vm.workouts.first { $0.id == workout.id } ?? workout
+    }
+
+    /// Only a draft that actually differs asks before leaving — tapping
+    /// `[EDIT]` and backing straight out shouldn't nag.
+    private var hasUnsavedChanges: Bool {
+        draft.map { $0 != saved } ?? false
+    }
+
+    /// `[<]` and the edge swipe both come through here.
+    private func leave() {
+        if hasUnsavedChanges {
+            confirmingLeave = true
+        } else {
+            dismiss()
+        }
     }
 
     var body: some View {
@@ -61,6 +79,16 @@ struct WorkoutDetailView: View {
         .trackingKeyboard($keyboardVisible)
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
+        .bpSwipeBackGuard(isActive: hasUnsavedChanges) { confirmingLeave = true }
+        .bpConfirm(
+            "Discard your changes?",
+            message: "Your edits to this workout haven't been saved.",
+            confirm: "Discard",
+            cancel: "Keep Editing",
+            isPresented: $confirmingLeave
+        ) {
+            dismiss()
+        }
     }
 
     // MARK: - Header
@@ -70,9 +98,7 @@ struct WorkoutDetailView: View {
 
         return BPHeader(title: shown.split.name,
                         subtitle: subtitle(for: shown),
-                        // While editing, back is "leave without saving" — the
-                        // draft dies with the screen.
-                        onBack: { dismiss() }) {
+                        onBack: leave) {
             HStack(spacing: BP.Space.md) {
                 if draft == nil {
                     Button {

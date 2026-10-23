@@ -12,7 +12,7 @@ import Foundation
 ///
 /// A struct rather than an enum because splits are user-editable: the eight
 /// below are only seeds, and the real list lives in `WorkoutViewModel.splits`.
-struct Split: Identifiable, Codable {
+struct Split: Identifiable, Codable, Equatable {
 
     /// Stable identity. The built-ins keep the exact strings the old enum
     /// persisted (`"push"`, `"pull"`, …) so workouts logged before splits were
@@ -128,7 +128,7 @@ extension ExerciseCategory {
 /// field rather than a `weighted`/`assisted` pair, because they're the same
 /// quantity pointing opposite ways — and keeping it on the *set* rather than
 /// the exercise is what stops a belted rep from forking its own history.
-enum SetKind: Codable {
+enum SetKind: Codable, Equatable {
     case weighted(weight: Double, reps: Int)
     case timed(seconds: TimeInterval, added: Double = 0)
     case bodyweight(reps: Int, added: Double = 0)
@@ -262,7 +262,7 @@ extension SetKind {
     }
 }
 
-struct WorkoutSet: Identifiable, Codable {
+struct WorkoutSet: Identifiable, Codable, Equatable {
     var id = UUID()
     var kind:  SetKind
 
@@ -300,7 +300,7 @@ struct WorkoutSet: Identifiable, Codable {
     }
 }
 
-struct ExerciseEntry: Identifiable, Codable {
+struct ExerciseEntry: Identifiable, Codable, Equatable {
     var id = UUID()
     /// The exact variant logged, copied in rather than referenced by id — same
     /// reason `Workout` copies its `Split`. Editing or deleting the movement
@@ -333,7 +333,10 @@ extension ExerciseEntry {
     }
 }
 
-struct Workout: Identifiable, Codable {
+/// `Equatable` so an edit's draft can be compared with what's stored —
+/// that's how a past workout's edit mode knows whether leaving would lose
+/// anything.
+struct Workout: Identifiable, Codable, Equatable {
     var id = UUID()
     var date: Date // can modify if added for the wrong date
     var entries: [ExerciseEntry] = []
