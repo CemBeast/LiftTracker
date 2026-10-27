@@ -9,7 +9,7 @@ import SwiftUI
 /// it's for, and anything else it works.
 ///
 /// Deliberately has no variant options. A custom lift is one fixed exercise —
-/// "Scapular Pull-Up", not a menu — so it resolves to a single variant and the
+/// "Band Pull-Apart", not a menu — so it resolves to a single variant and the
 /// picker adds it without a configurator. If two angles of a lift need their
 /// own history, they're two lifts.
 ///
@@ -110,7 +110,7 @@ struct ExerciseEditorView: View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             Text("Name").bpLabel()
 
-            TextField("", text: $name, prompt: Text("e.g. Scapular Pull-Up")
+            TextField("", text: $name, prompt: Text("e.g. Band Pull-Apart")
                 .foregroundColor(BP.Color.textTertiary))
                 .font(BP.Font.body)
                 .foregroundStyle(BP.Color.textPrimary)

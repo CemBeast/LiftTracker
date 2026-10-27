@@ -27,13 +27,13 @@ struct CustomMovementTests {
     @Test func survivesARelaunch() throws {
         let vm = freshViewModel()
         let made = try #require(vm.addCustomMovement(
-            name: "  Scapular Pull-Up ", primary: .lats,
+            name: "  Band Pull-Apart ", primary: .rearDeltoids,
             secondary: [.traps], loading: .bodyweight))
 
         let relaunched = WorkoutViewModel()
 
         #expect(relaunched.customMovements == [made])
-        #expect(made.name == "Scapular Pull-Up")
+        #expect(made.name == "Band Pull-Apart")
         #expect(made.isCustom)
     }
 

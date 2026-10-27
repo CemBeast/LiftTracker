@@ -9,7 +9,7 @@ import Foundation
 
 // MARK: - Movement catalog
 //
-// The built-in lifts — 56 movements standing in for several thousand variants.
+// The built-in lifts — 58 movements standing in for several thousand variants.
 // Ids are permanent: renaming a movement or relabelling an option is free, but
 // changing an `id` — a movement's or a `Choice`'s — orphans every workout that
 // already logged it.
@@ -191,8 +191,9 @@ enum MovementCatalog {
 
     // MARK: - Back
 
-    static let back: [Movement] = [latPulldown, pullUp, seatedCableRow, bentOverRow,
-                                   invertedRow, pullover, straightArmPulldown, backExtension]
+    static let back: [Movement] = [latPulldown, pullUp, scapularPullUp, seatedCableRow,
+                                   bentOverRow, invertedRow, pullover, straightArmPulldown,
+                                   backExtension]
 
     /// The worked example for gating. A rope or a V-bar forces your palms to
     /// face each other, so both are offered only under a neutral grip — and a
@@ -447,6 +448,19 @@ enum MovementCatalog {
                 Choice("ez-bar", "EZ-Bar", naming: .suffix("EZ-Bar")),
             ]),
         ]
+    )
+
+    /// Its own movement, not a `range` option on the pull-up: the arms never
+    /// bend, so it's a shoulder-blade drill (depression and retraction), and
+    /// lumping its reps into pull-up history would wreck that progression.
+    /// Filed under Back, next to the pull-up, though lower traps do much of
+    /// the work. Bodyweight; a band or the assist stack goes on the set.
+    static let scapularPullUp = Movement(
+        id: "scapular-pull-up",
+        name: "Scapular Pull-Up",
+        primary: .lats,
+        secondary: [.traps],
+        loading: .bodyweight
     )
 
     /// Filed under Back because that's where you'd look for it — `MuscleGroup`
@@ -1088,7 +1102,7 @@ enum MovementCatalog {
     // MARK: - Legs
 
     static let legs: [Movement] = [squat, legPress, legExtension, lunge,
-                                   bulgarianSplitSquat, stepUp, sissySquat,
+                                   bulgarianSplitSquat, stepUp, sissySquat, plieSquat,
                                    deadlift, romanianDeadlift, stiffLegDeadlift,
                                    legCurl, goodMorning, nordicCurl, gluteHamRaise,
                                    hipThrust, gluteBridge, cableKickback, cablePullThrough,
@@ -1253,6 +1267,26 @@ enum MovementCatalog {
             Axis(.equipment, [
                 Choice("bodyweight", "Bodyweight"),
                 Choice("machine", "Machine", naming: .equip("Machine"), loading: .external),
+            ]),
+        ]
+    )
+
+    /// Also called the ballerina or sumo goblet squat: very wide, toes turned
+    /// well out, torso upright, the weight hanging between the legs. That
+    /// turnout is what moves the work to the inner thigh, so it's filed under
+    /// Adductors rather than as a wide-stance option on `squat`.
+    static let plieSquat = Movement(
+        id: "plie-squat",
+        name: "Plié Squat",
+        primary: .adductors,
+        secondary: [.quads, .glutes],
+        loading: .external,
+        axes: [
+            Axis(.equipment, [
+                Choice("dumbbell",   "Dumbbell"),
+                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
+                Choice("bodyweight", "Bodyweight",
+                       naming: .equip("Bodyweight"), loading: .bodyweight),
             ]),
         ]
     )
@@ -1509,6 +1543,15 @@ enum MovementCatalog {
             Axis(.laterality, [
                 Choice("bilateral", "Both"),
                 Choice("single", "Single-Leg", naming: .side("Single-Leg")),
+            ]),
+            // Appended last with a silent default, so every calf raise already
+            // logged keeps its key. Toes out biases the inner (medial) head of
+            // the gastrocnemius, toes in the outer — a real but modest shift,
+            // and worth its own history if you rotate them on purpose.
+            Axis(.stance, [
+                Choice("neutral",  "Neutral"),
+                Choice("toes-out", "Toes Out", naming: .stance("Toes-Out")),
+                Choice("toes-in",  "Toes In",  naming: .stance("Toes-In")),
             ]),
         ]
     )

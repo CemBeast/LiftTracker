@@ -164,6 +164,49 @@ struct MovementCatalogTests {
     }
 }
 
+// MARK: - Later additions
+
+/// Lifts and options added after history existed. The thing to protect is the
+/// keys of what was already logged — a new axis must be invisible to them.
+struct CatalogAdditionTests {
+
+    private let calf = MovementCatalog.calfRaise
+
+    @Test func footAngleLeavesExistingCalfKeysAlone() {
+        #expect(calf.defaultVariant.id == "calf-raise")
+        #expect(calf.variant([.angle: "seated", .equipment: "dumbbell"]).id
+                == "calf-raise|angle=seated|equipment=dumbbell")
+    }
+
+    @Test func footAngleReadsInTheName() {
+        #expect(calf.variant([.stance: "toes-out"]).name == "Toes-Out Standing Calf Raise")
+        #expect(calf.variant([.stance: "toes-in", .angle: "seated"]).name
+                == "Toes-In Seated Calf Raise")
+        // `.whole` swaps the base but keeps the prefix.
+        #expect(calf.variant([.stance: "toes-out", .angle: "donkey"]).name
+                == "Toes-Out Donkey Calf Raise")
+    }
+
+    @Test func eachFootAngleIsItsOwnHistory() {
+        let ids = ["neutral", "toes-out", "toes-in"].map { calf.variant([.stance: $0]).id }
+        #expect(Set(ids).count == 3)
+    }
+
+    @Test func pliéSquatTrainsAdductors() {
+        let plie = MovementCatalog.plieSquat
+        #expect(plie.primary == .adductors)
+        #expect(plie.defaultVariant.name == "Plié Squat")
+        #expect(plie.variant([.equipment: "bodyweight"]).loading == .bodyweight)
+    }
+
+    @Test func scapularPullUpIsOneFixedLift() {
+        let scap = MovementCatalog.scapularPullUp
+        #expect(scap.variantCount == 1)
+        #expect(scap.defaultVariant.loading == .bodyweight)
+        #expect(scap.defaultVariant.id != MovementCatalog.pullUp.defaultVariant.id)
+    }
+}
+
 // MARK: - Legacy migration
 
 /// `workouts.json` written by the flat-library build has to keep loading, and
