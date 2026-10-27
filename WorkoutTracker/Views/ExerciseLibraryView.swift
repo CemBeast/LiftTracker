@@ -18,6 +18,7 @@ struct ExerciseLibraryView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
+    @State private var customOnly = false
     @State private var creating = false
     /// An id rather than a `Movement`, so the detail page re-reads the lift
     /// from the view model and shows an edit the moment it's saved.
@@ -56,6 +57,10 @@ struct ExerciseLibraryView: View {
 
             BPSearchField(text: $searchText)
                 .padding(.horizontal, BP.Space.lg)
+
+            // Same control as the picker's scope, minus the split.
+            BPSegmented(options: [(false, "All"), (true, "Custom")], selection: $customOnly)
+                .padding(.horizontal, BP.Space.lg)
         }
         .padding(.bottom, BP.Space.md)
         .background(BP.Color.base.opacity(0.97).ignoresSafeArea(edges: .top))
@@ -70,7 +75,8 @@ struct ExerciseLibraryView: View {
     // MARK: - List
 
     private var sections: [CatalogSection] {
-        CatalogSearch.sections(of: vm.library, in: MuscleGroup.allCases, matching: searchText)
+        CatalogSearch.sections(of: customOnly ? vm.library.filter(\.isCustom) : vm.library,
+                               in: MuscleGroup.allCases, matching: searchText)
     }
 
     private var newExerciseButton: some View {
@@ -78,17 +84,26 @@ struct ExerciseLibraryView: View {
             .buttonStyle(.bp)
     }
 
+    /// Custom with nothing made yet isn't a failed search, so it says so.
+    private var nothingMade: Bool {
+        customOnly && vm.customMovements.isEmpty
+    }
+
     /// Same top-anchored `ScrollView` as the picker's, so the screen doesn't
     /// jump when a search stops matching.
     private var emptyState: some View {
         ScrollView {
             VStack(spacing: BP.Space.md) {
-                Text("No Matches")
+                Text(nothingMade ? "No Custom Exercises" : "No Matches")
                     .font(BP.Font.title)
                     .textCase(.uppercase)
                     .foregroundStyle(BP.Color.textSecondary)
 
-                Text("Nothing in the library matches \"\(searchText)\".")
+                Text(nothingMade
+                     ? "Lifts you create show up here."
+                     : customOnly
+                     ? "None of your exercises match \"\(searchText)\"."
+                     : "Nothing in the library matches \"\(searchText)\".")
                     .font(BP.Font.body)
                     .foregroundStyle(BP.Color.textTertiary)
                     .multilineTextAlignment(.center)

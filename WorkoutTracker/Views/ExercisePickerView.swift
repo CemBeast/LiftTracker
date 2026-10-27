@@ -15,7 +15,8 @@ import SwiftUI
 /// pushes the configurator; one without any is added on the spot.
 ///
 /// Defaults to the muscle groups the split suggests, with an escape hatch to
-/// the full library — the split mapping is a shortcut, not a restriction.
+/// the full library — the split mapping is a shortcut, not a restriction —
+/// and a third scope for just the lifts you made yourself.
 ///
 /// When the lift you want isn't here, `+ New Exercise` makes it and logs it in
 /// one go, starting from whatever you'd typed into search.
@@ -32,9 +33,11 @@ struct ExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
-    @State private var showingAll = false
+    @State private var scope: Scope = .split
     @State private var configuring: Movement?
     @State private var creating = false
+
+    enum Scope: Hashable { case split, all, custom }
 
     var body: some View {
         NavigationStack {
@@ -97,31 +100,10 @@ struct ExercisePickerView: View {
         .background(BP.Color.base.opacity(0.97).ignoresSafeArea(edges: .top))
     }
 
-    /// Two-state segmented control: this split's groups, or the whole library.
+    /// This split's groups, the whole library, or only your own lifts.
     private var scopeToggle: some View {
-        HStack(spacing: 0) {
-            segment(title: split.name, isActive: !showingAll) { showingAll = false }
-            segment(title: "All", isActive: showingAll) { showingAll = true }
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: BP.Radius.control)
-                .strokeBorder(BP.Color.hairline, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: BP.Radius.control))
-    }
-
-    private func segment(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .bpLabel(isActive ? BP.Color.accent : BP.Color.textTertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, BP.Space.sm)
-                .background(isActive ? BP.Color.accent.opacity(0.12) : .clear)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        BPSegmented(options: [(.split, split.name), (.all, "All"), (.custom, "Custom")],
+                    selection: $scope)
     }
 
     // MARK: - List
@@ -147,20 +129,18 @@ struct ExercisePickerView: View {
     private var emptyState: some View {
         ScrollView {
             VStack(spacing: BP.Space.md) {
-                Text("No Matches")
+                Text(emptyTitle)
                     .font(BP.Font.title)
                     .textCase(.uppercase)
                     .foregroundStyle(BP.Color.textSecondary)
 
-                Text(showingAll
-                     ? "Nothing in the library matches \"\(searchText)\"."
-                     : "Nothing in a \(split.name) muscle group matches.")
+                Text(emptyMessage)
                     .font(BP.Font.body)
                     .foregroundStyle(BP.Color.textTertiary)
                     .multilineTextAlignment(.center)
 
-                if !showingAll {
-                    Button("Search All Exercises") { showingAll = true }
+                if scope == .split {
+                    Button("Search All Exercises") { scope = .all }
                         .buttonStyle(.bp)
                         .padding(.top, BP.Space.sm)
                 }
@@ -170,6 +150,24 @@ struct ExercisePickerView: View {
             .padding(BP.Space.xl)
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// Custom with nothing made yet isn't a failed search, so it says so.
+    private var emptyTitle: String {
+        scope == .custom && vm.customMovements.isEmpty ? "No Custom Exercises" : "No Matches"
+    }
+
+    private var emptyMessage: String {
+        switch scope {
+        case .split:
+            "Nothing in a \(split.name) muscle group matches."
+        case .all:
+            "Nothing in the library matches \"\(searchText)\"."
+        case .custom where vm.customMovements.isEmpty:
+            "Lifts you create show up here."
+        case .custom:
+            "None of your exercises match \"\(searchText)\"."
         }
     }
 
@@ -183,12 +181,18 @@ struct ExercisePickerView: View {
     // MARK: - Filtering
 
     private var visibleGroups: [MuscleGroup] {
-        showingAll ? MuscleGroup.allCases : split.muscleGroups
+        scope == .split ? split.muscleGroups : MuscleGroup.allCases
+    }
+
+    /// Custom ignores the split on purpose: you made these, so you want to
+    /// see all of them, not only the ones that happen to fit today.
+    private var visibleMovements: [Movement] {
+        scope == .custom ? vm.library.filter(\.isCustom) : vm.library
     }
 
     /// Grouped in the order the split lists its muscles.
     private var sections: [CatalogSection] {
-        CatalogSearch.sections(of: vm.library, in: visibleGroups, matching: searchText)
+        CatalogSearch.sections(of: visibleMovements, in: visibleGroups, matching: searchText)
     }
 
     private var matchCount: Int {
