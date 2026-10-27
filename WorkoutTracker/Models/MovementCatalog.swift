@@ -1134,7 +1134,8 @@ enum MovementCatalog {
             ]),
             Axis(.stance, [
                 Choice("standard", "Standard"),
-                Choice("wide",   "Wide",   naming: .stance("Wide-Stance")),
+                Choice("wide",   "Wide",   naming: .stance("Wide-Stance"),
+                       addsMuscles: [.adductors]),
                 Choice("narrow", "Narrow", naming: .stance("Narrow-Stance")),
             ]),
         ]
@@ -1291,7 +1292,8 @@ enum MovementCatalog {
             Axis(.stance, [
                 Choice("conventional", "Conventional"),
                 Choice("sumo", "Sumo",
-                       naming: .stance("Sumo"), gates: [Gate(.equipment, "barbell")]),
+                       naming: .stance("Sumo"), gates: [Gate(.equipment, "barbell")],
+                       addsMuscles: [.adductors]),
             ]),
             Axis(.range, [
                 Choice("full", "Full"),
@@ -1454,7 +1456,7 @@ enum MovementCatalog {
     static let hipAbduction = Movement(
         id: "hip-abduction",
         name: "Hip Abduction",
-        primary: .glutes,
+        primary: .abductors,
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1469,8 +1471,7 @@ enum MovementCatalog {
     static let hipAdduction = Movement(
         id: "hip-adduction",
         name: "Hip Adduction",
-        primary: .glutes,
-        secondary: [.quads],
+        primary: .adductors,
         loading: .external,
         axes: [
             Axis(.equipment, [

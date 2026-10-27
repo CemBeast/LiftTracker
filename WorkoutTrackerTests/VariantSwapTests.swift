@@ -28,10 +28,10 @@ struct VariantSwapTests {
 
         let vm = WorkoutViewModel()
         vm.startWorkout(split: .push)
-        vm.addExercise(variant)
+        vm.editActive { $0.addExercise(variant) }
 
         let entryID = vm.activeWorkout!.entries[0].id
-        for kind in sets { vm.addSet(kind, toEntry: entryID) }
+        for kind in sets { vm.editActive { $0.addSet(kind, toEntry: entryID) } }
         return (vm, entryID)
     }
 
@@ -47,8 +47,10 @@ struct VariantSwapTests {
                                sets: [.weighted(weight: 135, reps: 8),
                                       .weighted(weight: 145, reps: 6)])
 
-        vm.changeVariant(ofEntry: id,
-                         to: bench.variant([.equipment: "dumbbell", .angle: "incline"]))
+        vm.editActive {
+            $0.changeVariant(ofEntry: id,
+                             to: bench.variant([.equipment: "dumbbell", .angle: "incline"]))
+        }
 
         #expect(entry(vm).exercise.name == "Incline Dumbbell Bench Press")
         // The bar was taken; the work you already did is still the work you did.
@@ -60,7 +62,7 @@ struct VariantSwapTests {
                                sets: [.weighted(weight: 135, reps: 8)])
         let setID = entry(vm).sets[0].id
 
-        vm.changeVariant(ofEntry: id, to: MovementCatalog.benchPress.variant([.width: "close"]))
+        vm.editActive { $0.changeVariant(ofEntry: id, to: MovementCatalog.benchPress.variant([.width: "close"])) }
 
         #expect(entry(vm).id == id)
         #expect(entry(vm).sets[0].id == setID)
@@ -75,7 +77,7 @@ struct VariantSwapTests {
                                       .bodyweight(reps: 6, added: 45)])
 
         // Parallel bars to the dip machine: a stack, not a belt.
-        vm.changeVariant(ofEntry: id, to: dips.variant([.equipment: "machine"]))
+        vm.editActive { $0.changeVariant(ofEntry: id, to: dips.variant([.equipment: "machine"])) }
 
         #expect(entry(vm).exercise.loading == .external)
         #expect(entry(vm).sets.count == 2, "rows must survive — losing your place is worse")
@@ -87,7 +89,7 @@ struct VariantSwapTests {
         let (vm, id) = session(logging: lunge.variant([.equipment: "dumbbell"]),
                                sets: [.weighted(weight: 40, reps: 12)])
 
-        vm.changeVariant(ofEntry: id, to: lunge.defaultVariant)
+        vm.editActive { $0.changeVariant(ofEntry: id, to: lunge.defaultVariant) }
 
         #expect(entry(vm).exercise.loading == .bodyweight)
         #expect(entry(vm).sets[0].summary == "12 reps")
@@ -120,7 +122,7 @@ struct VariantSwapTests {
         let (vm, id) = session(logging: MovementCatalog.dips.defaultVariant,
                                sets: [.bodyweight(reps: 8, added: 45)])
 
-        vm.changeVariant(ofEntry: id, to: MovementCatalog.dips.defaultVariant)
+        vm.editActive { $0.changeVariant(ofEntry: id, to: MovementCatalog.dips.defaultVariant) }
 
         #expect(entry(vm).sets[0].summary == "+45 lb × 8 reps")
     }
@@ -129,7 +131,7 @@ struct VariantSwapTests {
         let (vm, _) = session(logging: MovementCatalog.dips.defaultVariant,
                               sets: [.bodyweight(reps: 8)])
 
-        vm.changeVariant(ofEntry: UUID(), to: MovementCatalog.benchPress.defaultVariant)
+        vm.editActive { $0.changeVariant(ofEntry: UUID(), to: MovementCatalog.benchPress.defaultVariant) }
 
         #expect(vm.activeWorkout?.entries.count == 1)
         #expect(entry(vm).exercise.movementID == "dips")

@@ -24,10 +24,10 @@ struct AddedWeightTests {
 
         let vm = WorkoutViewModel()
         vm.startWorkout(split: .push)
-        vm.addExercise(variant)
+        vm.editActive { $0.addExercise(variant) }
 
         let entryID = vm.activeWorkout!.entries[0].id
-        for kind in sets { vm.addSet(kind, toEntry: entryID) }
+        for kind in sets { vm.editActive { $0.addSet(kind, toEntry: entryID) } }
         return (vm, entryID)
     }
 
@@ -41,7 +41,7 @@ struct AddedWeightTests {
                                       .bodyweight(reps: 6, added: 45)])
         let setIDs = entry(vm).sets.map(\.id)
 
-        vm.clearAddedWeight(inEntry: id)
+        vm.editActive { $0.clearAddedWeight(inEntry: id) }
 
         #expect(entry(vm).sets.map(\.summary) == ["8 reps", "6 reps"])
         #expect([entry(vm)].volume == 0)
@@ -54,7 +54,7 @@ struct AddedWeightTests {
         let (vm, id) = session(logging: MovementCatalog.pullUp.defaultVariant,
                                sets: [.bodyweight(reps: 8, added: -60)])
 
-        vm.clearAddedWeight(inEntry: id)
+        vm.editActive { $0.clearAddedWeight(inEntry: id) }
 
         #expect(entry(vm).sets[0].kind.added == 0)
     }
@@ -65,7 +65,7 @@ struct AddedWeightTests {
         let (vm, id) = session(logging: MovementCatalog.benchPress.defaultVariant,
                                sets: [.weighted(weight: 135, reps: 8)])
 
-        vm.clearAddedWeight(inEntry: id)
+        vm.editActive { $0.clearAddedWeight(inEntry: id) }
 
         #expect(entry(vm).sets[0].summary == "135 lb × 8 reps")
     }

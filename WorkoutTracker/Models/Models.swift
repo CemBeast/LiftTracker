@@ -77,6 +77,11 @@ enum MuscleGroup: String, CaseIterable, Codable {
     case quads
     case hamstrings
     case glutes
+    /// Inner thigh — pulls the leg in. Plié squats, the adduction machine.
+    case adductors
+    /// Outer hip (glute med/min) — pushes the leg out. Kept apart from
+    /// `glutes`, which means the glute max: different job, different lifts.
+    case abductors
     case calves
 }
 
@@ -395,6 +400,8 @@ extension MuscleGroup {
         case .quads:         "Quads"
         case .hamstrings:    "Hamstrings"
         case .glutes:        "Glutes"
+        case .adductors:     "Adductors"
+        case .abductors:     "Abductors"
         case .calves:        "Calves"
         }
     }
@@ -699,7 +706,8 @@ extension Split {
                                             .forearms, .core])
 
     static let lower = Split(id: "lower", name: "Lower",
-                             muscleGroups: [.quads, .hamstrings, .glutes, .calves])
+                             muscleGroups: [.quads, .hamstrings, .glutes,
+                                            .adductors, .abductors, .calves])
 
     static let push = Split(id: "push", name: "Push",
                             muscleGroups: [.chest, .frontDeltoids, .sideDeltoids, .triceps])
@@ -708,7 +716,8 @@ extension Split {
                             muscleGroups: [.lats, .rearDeltoids, .traps, .biceps, .forearms])
 
     static let legs = Split(id: "legs", name: "Legs",
-                            muscleGroups: [.quads, .hamstrings, .glutes, .calves])
+                            muscleGroups: [.quads, .hamstrings, .glutes,
+                                           .adductors, .abductors, .calves])
 
     static let chestAndBack = Split(id: "chestAndBack", name: "Chest & Back",
                                     muscleGroups: [.chest, .lats])

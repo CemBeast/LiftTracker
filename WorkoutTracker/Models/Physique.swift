@@ -10,7 +10,7 @@ import SwiftUI
 /// How developed each region of the figure is, 0…1.
 ///
 /// This is the *drawing's* input, deliberately separate from `MuscleGroup`:
-/// there are 14 muscle groups but only six things the silhouette can actually
+/// there are 16 muscle groups but only six things the silhouette can actually
 /// express, and folding one into the other is a decision about training, not
 /// about geometry. Nothing computes a `Physique` from history yet — that's the
 /// scoring pass. Until then the figure is driven by hand.

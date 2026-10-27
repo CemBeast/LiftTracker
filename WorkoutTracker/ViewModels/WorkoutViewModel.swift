@@ -40,9 +40,32 @@ import Observation
         // a session left over from a crash or a force-quit
         activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)
         // no file yet means the user has never touched the list — seed it
-        splits = JSONStore.load([Split].self, from: Self.splitsFilename) ?? Split.builtIns
+        splits = Self.migratedSplits(
+            JSONStore.load([Split].self, from: Self.splitsFilename)) ?? Split.builtIns
         historyTiles = Self.reconciledTiles(
             JSONStore.load([HistoryTileKind].self, from: Self.tilesFilename))
+    }
+
+    /// Hip abduction and adduction used to be filed under Glutes. A
+    /// `splits.json` from before `.adductors`/`.abductors` existed would
+    /// otherwise hide those machines on leg day, so every split that trained
+    /// glutes gets both new groups — the same lifts stay visible as before.
+    ///
+    /// "Before they existed" is read off the file itself: no split mentions
+    /// either group. That's not strictly one-shot — strip both from *every*
+    /// split and they come back next launch — but it avoids a version flag
+    /// for an edge case that only costs a re-toggle.
+    private static func migratedSplits(_ saved: [Split]?) -> [Split]? {
+        guard var splits = saved else { return nil }
+        let added: [MuscleGroup] = [.adductors, .abductors]
+        guard !splits.contains(where: { !Set($0.muscleGroups).isDisjoint(with: added) })
+        else { return splits }
+
+        for i in splits.indices where splits[i].muscleGroups.contains(.glutes) {
+            let groups = Set(splits[i].muscleGroups).union(added)
+            splits[i].muscleGroups = MuscleGroup.allCases.filter(groups.contains)
+        }
+        return splits
     }
 
     /// Makes a saved tile order survive the app changing underneath it: tiles
