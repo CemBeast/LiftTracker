@@ -121,42 +121,9 @@ struct SplitEditorView: View {
     }
 
     private func chip(for group: MuscleGroup) -> some View {
-        let isOn = selected.contains(group)
-
-        return Button {
-            // No animation on the set itself — the chip's own fill/border
-            // transition is the feedback, and animating the grid makes the whole
-            // layout twitch when a longer name changes the row height.
-            if isOn { selected.remove(group) } else { selected.insert(group) }
-        } label: {
-            HStack(spacing: BP.Space.xs) {
-                Text(group.displayName)
-                    .font(BP.Font.body)
-                    .foregroundStyle(isOn ? BP.Color.accent : BP.Color.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-
-                Spacer(minLength: 0)
-
-                // Same check the exercise picker uses for "already added".
-                Text(isOn ? "✓" : "")
-                    .font(BP.Font.readout)
-                    .foregroundStyle(BP.Color.accent)
-            }
-            .padding(.horizontal, BP.Space.sm)
-            .padding(.vertical, BP.Space.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isOn ? BP.Color.accent.opacity(0.14) : BP.Color.well)
-            .overlay(
-                RoundedRectangle(cornerRadius: BP.Radius.control)
-                    .strokeBorder(isOn ? BP.Color.accent.opacity(0.8) : BP.Color.hairlineFaint,
-                                  lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: BP.Radius.control))
-            .contentShape(.rect)
+        BPCheckTile(label: group.displayName, isOn: selected.contains(group)) {
+            if selected.contains(group) { selected.remove(group) } else { selected.insert(group) }
         }
-        .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.12), value: isOn)
     }
 
     // MARK: - Save

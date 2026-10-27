@@ -17,6 +17,7 @@ import Observation
     private static let activeFilename  = "active-workout.json"
     private static let splitsFilename  = "splits.json"
     private static let tilesFilename   = "history-tiles.json"
+    private static let exercisesFilename = "exercises.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -29,6 +30,10 @@ import Observation
     /// The History grid's tiles, in the order they're shown. The set is fixed —
     /// only the order is the user's, so this is never appended to from the UI.
     private(set) var historyTiles: [HistoryTileKind] = []
+
+    /// Lifts the user made themselves, in the order they were created. Only
+    /// these are persisted — the built-in catalog ships with the app.
+    private(set) var customMovements: [Movement] = []
 
     /// The workout being logged right now. `nil` means no session in progress —
     /// this single optional drives which screen the Workout tab shows.
@@ -44,6 +49,7 @@ import Observation
             JSONStore.load([Split].self, from: Self.splitsFilename)) ?? Split.builtIns
         historyTiles = Self.reconciledTiles(
             JSONStore.load([HistoryTileKind].self, from: Self.tilesFilename))
+        customMovements = JSONStore.load([Movement].self, from: Self.exercisesFilename) ?? []
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A
@@ -113,6 +119,50 @@ import Observation
 
         historyTiles.insert(historyTiles.remove(at: from), at: to)
         JSONStore.save(historyTiles, to: Self.tilesFilename)
+    }
+
+    // MARK: - Custom exercises
+
+    /// Catalog and custom lifts together, in `MuscleGroup.allCases` order —
+    /// what the picker browses. A custom lift sits after the built-ins in its
+    /// group, so the ones you made land at the bottom where you'd look for
+    /// something you added.
+    var library: [Movement] {
+        MuscleGroup.allCases.flatMap { group in
+            (MovementCatalog.all + customMovements).filter { $0.primary == group }
+        }
+    }
+
+    /// Whether `name` is already taken by any lift, built-in or custom.
+    /// Two rows called "Bench Press" in one section would be impossible to
+    /// tell apart in the picker.
+    func exerciseNameExists(_ name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return library.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+    }
+
+    /// Creates a lift with no axes — one fixed exercise, so it has exactly
+    /// one variant and the picker adds it without opening the configurator.
+    ///
+    /// The id is a UUID rather than a slug of the name. History is keyed on
+    /// it, so it must survive a later rename, and it can never collide with a
+    /// catalog id the app ships in a future version.
+    @discardableResult
+    func addCustomMovement(name: String, primary: MuscleGroup,
+                           secondary: Set<MuscleGroup>, loading: LoadStyle) -> Movement? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !exerciseNameExists(trimmed) else { return nil }
+
+        let movement = Movement(
+            id: "custom-\(UUID().uuidString.lowercased())",
+            name: trimmed,
+            primary: primary,
+            secondary: MuscleGroup.allCases.filter { $0 != primary && secondary.contains($0) },
+            loading: loading,
+            isCustom: true)
+        customMovements.append(movement)
+        JSONStore.save(customMovements, to: Self.exercisesFilename)
+        return movement
     }
 
     // MARK: - Splits

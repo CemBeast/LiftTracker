@@ -29,7 +29,7 @@ import Foundation
 // checked by a test over the whole catalog.
 
 /// What a set of this lift is shaped like — which fields the log row shows.
-enum LoadStyle: String, Codable, Hashable {
+enum LoadStyle: String, Codable, Hashable, CaseIterable {
     /// Weight × reps. A barbell, a dumbbell, a stack.
     case external
     /// Reps, plus an optional belt/dip-belt load that may be negative for assistance.

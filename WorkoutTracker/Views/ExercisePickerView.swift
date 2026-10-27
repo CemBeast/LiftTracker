@@ -16,6 +16,9 @@ import SwiftUI
 ///
 /// Defaults to the muscle groups the split suggests, with an escape hatch to
 /// the full library — the split mapping is a shortcut, not a restriction.
+///
+/// When the lift you want isn't here, `+ New Exercise` makes it and logs it in
+/// one go, starting from whatever you'd typed into search.
 struct ExercisePickerView: View {
 
     let split: Split
@@ -25,11 +28,13 @@ struct ExercisePickerView: View {
     var addedVariants: Set<String> = []
     let onSelect: (Variant) -> Void
 
+    @Environment(WorkoutViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
     @State private var showingAll = false
     @State private var configuring: Movement?
+    @State private var creating = false
 
     var body: some View {
         NavigationStack {
@@ -46,6 +51,14 @@ struct ExercisePickerView: View {
             .navigationDestination(item: $configuring) { movement in
                 VariantConfiguratorView(movement: movement, alreadyAdded: addedVariants) { variant in
                     add(variant)
+                }
+            }
+            .sheet(isPresented: $creating) {
+                ExerciseEditorView(initialName: searchText) { name, primary, secondary, loading in
+                    guard let movement = vm.addCustomMovement(
+                        name: name, primary: primary, secondary: secondary, loading: loading)
+                    else { return }
+                    add(movement.defaultVariant)
                 }
             }
         }
@@ -152,6 +165,8 @@ struct ExercisePickerView: View {
                         .bpPanel(padding: 0)
                     }
                 }
+
+                newExerciseButton
             }
             .padding(.horizontal, BP.Space.lg)
             .padding(.vertical, BP.Space.md)
@@ -246,11 +261,20 @@ struct ExercisePickerView: View {
                         .buttonStyle(.bp)
                         .padding(.top, BP.Space.sm)
                 }
+
+                newExerciseButton
             }
             .padding(BP.Space.xl)
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// At the foot of the list rather than in the header: you only reach for
+    /// it after scrolling or searching and not finding the lift.
+    private var newExerciseButton: some View {
+        Button("+ New Exercise") { creating = true }
+            .buttonStyle(.bp)
     }
 
     // MARK: - Filtering
@@ -270,7 +294,7 @@ struct ExercisePickerView: View {
     /// dropped so searching doesn't leave a page of bare headers.
     private var sections: [(group: MuscleGroup, matches: [Match])] {
         visibleGroups.compactMap { group in
-            let matches = MovementCatalog.all
+            let matches = vm.library
                 .filter { $0.primary == group }
                 .compactMap { match($0, query: searchText) }
             return matches.isEmpty ? nil : (group, matches)
@@ -330,4 +354,5 @@ extension Movement {
 
 #Preview {
     ExercisePickerView(split: .push) { _ in }
+        .environment(WorkoutViewModel())
 }

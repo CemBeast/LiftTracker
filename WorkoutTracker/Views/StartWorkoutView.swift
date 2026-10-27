@@ -25,6 +25,7 @@ struct StartWorkoutView: View {
     @State private var editorTarget: EditorTarget?
     @State private var pendingDeletion: Split?
     @State private var isEditing = false
+    @State private var creatingExercise = false
 
     @State private var reorder = BPReorder()
 
@@ -77,6 +78,12 @@ struct StartWorkoutView: View {
                     SplitEditorView(editing: split) { name, groups in
                         vm.updateSplit(split.id, name: name, muscleGroups: groups)
                     }
+                }
+            }
+            .sheet(isPresented: $creatingExercise) {
+                ExerciseEditorView { name, primary, secondary, loading in
+                    vm.addCustomMovement(name: name, primary: primary,
+                                         secondary: secondary, loading: loading)
                 }
             }
             .bpConfirm(
@@ -173,9 +180,16 @@ struct StartWorkoutView: View {
                 }
             }
 
-            Button("+ Add Split") { editorTarget = .new }
-                .buttonStyle(.bp)
-                .padding(.horizontal, BP.Space.lg)
+            // Side by side: both add to what the Start screen draws from, and
+            // stacking them would push the grid down another row on an SE.
+            HStack(spacing: BP.Space.sm) {
+                Button("+ Add Split") { editorTarget = .new }
+                Button("+ New Exercise") { creatingExercise = true }
+            }
+            .buttonStyle(.bp)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, BP.Space.lg)
         }
         .padding(.bottom, BP.Space.sm)
         .background(BP.Color.base.opacity(0.97).ignoresSafeArea(edges: .top))
