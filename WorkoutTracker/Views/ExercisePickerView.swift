@@ -87,28 +87,8 @@ struct ExercisePickerView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: BP.Space.sm) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(BP.Color.textTertiary)
-
-                TextField("Search", text: $searchText)
-                    .font(BP.Font.body)
-                    .foregroundStyle(BP.Color.textPrimary)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(BP.Color.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .bpWell(padding: BP.Space.sm)
-            .padding(.horizontal, BP.Space.lg)
+            BPSearchField(text: $searchText)
+                .padding(.horizontal, BP.Space.lg)
 
             scopeToggle
                 .padding(.horizontal, BP.Space.lg)
@@ -147,95 +127,18 @@ struct ExercisePickerView: View {
     // MARK: - List
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: BP.Space.lg) {
-                ForEach(sections, id: \.group) { section in
-                    VStack(alignment: .leading, spacing: BP.Space.sm) {
-                        Text(section.group.displayName)
-                            .bpLabel()
-
-                        // One panel per muscle group, rows divided by faint
-                        // rules — reads as a table rather than loose cards.
-                        VStack(spacing: 0) {
-                            ForEach(Array(section.matches.enumerated()), id: \.element.movement.id) { index, match in
-                                if index > 0 { BPRule(faint: true) }
-                                row(for: match)
-                            }
-                        }
-                        .bpPanel(padding: 0)
-                    }
+        ExerciseCatalogList(
+            sections: sections,
+            isAdded: { addedMovements.contains($0.id) },
+            onTap: { movement in
+                // Nothing to decide means nothing to ask — skip straight to logging.
+                if !movement.axes.isEmpty && movement.variantCount > 1 {
+                    configuring = movement
+                } else {
+                    add(movement.defaultVariant)
                 }
-
-                newExerciseButton
-            }
-            .padding(.horizontal, BP.Space.lg)
-            .padding(.vertical, BP.Space.md)
-        }
-    }
-
-    private func row(for match: Match) -> some View {
-        let movement = match.movement
-        let isAdded = addedMovements.contains(movement.id)
-        let variants = movement.axes.isEmpty ? 0 : movement.variantCount
-
-        return Button {
-            // Nothing to decide means nothing to ask — skip straight to logging.
-            if variants > 1 {
-                configuring = movement
-            } else {
-                add(movement.defaultVariant)
-            }
-        } label: {
-            HStack(spacing: BP.Space.sm) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(movement.name)
-                        .font(BP.Font.body)
-                        .foregroundStyle(isAdded ? BP.Color.textTertiary : BP.Color.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-
-                    // Says why a row you didn't search for is showing: type
-                    // "chin" and Pull-Up appears, labelled with what matched.
-                    if let via = match.matchedVariantName {
-                        Text(via)
-                            .font(BP.Font.micro)
-                            .foregroundStyle(BP.Color.accent.opacity(0.8))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-
-                Spacer(minLength: BP.Space.sm)
-
-                // weighted is the default assumption; only tag the others
-                if movement.loading != .external {
-                    Text(movement.loading.code)
-                        .bpLabel(BP.Color.textTertiary)
-                }
-
-                if isAdded {
-                    Text("✓")
-                        .font(BP.Font.readout)
-                        .foregroundStyle(BP.Color.accent)
-                }
-
-                // A count, not a chevron: it tells you how much is behind the
-                // row as well as that there's somewhere to go.
-                if variants > 1 {
-                    Text("\(variants) ›")
-                        .font(BP.Font.micro)
-                        .foregroundStyle(BP.Color.textTertiary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, BP.Space.md)
-            .padding(.vertical, BP.Space.sm + 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)   // make the whole row tappable, not just the text
-        }
-        .buttonStyle(.plain)
+            },
+            footer: { newExerciseButton })
     }
 
     /// Wrapped in a `ScrollView` for the same reason the list is: both branches
@@ -279,76 +182,17 @@ struct ExercisePickerView: View {
 
     // MARK: - Filtering
 
-    /// A movement that matched, and — when the query hit one of its variants
-    /// rather than its own name — what that variant is called.
-    struct Match {
-        let movement: Movement
-        var matchedVariantName: String?
-    }
-
     private var visibleGroups: [MuscleGroup] {
         showingAll ? MuscleGroup.allCases : split.muscleGroups
     }
 
-    /// Grouped in the order the split lists its muscles, with empty groups
-    /// dropped so searching doesn't leave a page of bare headers.
-    private var sections: [(group: MuscleGroup, matches: [Match])] {
-        visibleGroups.compactMap { group in
-            let matches = vm.library
-                .filter { $0.primary == group }
-                .compactMap { match($0, query: searchText) }
-            return matches.isEmpty ? nil : (group, matches)
-        }
+    /// Grouped in the order the split lists its muscles.
+    private var sections: [CatalogSection] {
+        CatalogSearch.sections(of: vm.library, in: visibleGroups, matching: searchText)
     }
 
     private var matchCount: Int {
         sections.reduce(0) { $0 + $1.matches.count }
-    }
-
-    /// Matches the movement's own name first, then the names its options
-    /// produce — otherwise a Chin-Up, a Pec Deck, a Hack Squat or a Rack Pull
-    /// would be unfindable, since none of those words appear in the row you'd
-    /// have to already know to tap.
-    func match(_ movement: Movement, query: String) -> Match? {
-        guard !query.isEmpty else { return Match(movement: movement) }
-
-        if movement.name.localizedCaseInsensitiveContains(query) {
-            return Match(movement: movement)
-        }
-
-        for axis in movement.axes {
-            for choice in axis.choices {
-                let hit = choice.naming?.text.localizedCaseInsensitiveContains(query) ?? false
-                    || choice.label.localizedCaseInsensitiveContains(query)
-                guard hit else { continue }
-
-                // Resolve it so the label we show is a name you could actually
-                // log, not the raw option text.
-                let variant = movement.variant([axis.kind: choice.id])
-                return Match(movement: movement, matchedVariantName: variant.name)
-            }
-        }
-
-        return nil
-    }
-}
-
-extension Movement {
-
-    /// How many distinct variants this movement can produce. Shown on the row
-    /// so you know whether tapping opens a decision or just adds the lift.
-    var variantCount: Int {
-        var keys: Set<String> = []
-        var stack: [[AxisKind: String]] = [[:]]
-
-        for axis in axes {
-            stack = stack.flatMap { partial in
-                axis.choices.map { partial.merging([axis.kind: $0.id]) { _, new in new } }
-            }
-        }
-
-        for request in stack { keys.insert(variant(request).id) }
-        return keys.count
     }
 }
 

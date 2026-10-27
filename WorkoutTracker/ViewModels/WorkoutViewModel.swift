@@ -135,10 +135,23 @@ import Observation
 
     /// Whether `name` is already taken by any lift, built-in or custom.
     /// Two rows called "Bench Press" in one section would be impossible to
-    /// tell apart in the picker.
-    func exerciseNameExists(_ name: String) -> Bool {
+    /// tell apart in the picker. `excluding` lets a lift being edited keep
+    /// its own name, or change only its capitalisation.
+    func exerciseNameExists(_ name: String, excluding id: String? = nil) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return library.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+        return library.contains {
+            $0.id != id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    /// Whether any session — finished or in progress — has a set logged
+    /// against this movement. Once one has, its set type is locked: turning
+    /// "135 lb × 8" into a bodyweight set would make that history meaningless.
+    func hasLoggedSets(_ movementID: String) -> Bool {
+        let sessions = workouts + (activeWorkout.map { [$0] } ?? [])
+        return sessions.contains { workout in
+            workout.entries.contains { $0.exercise.movementID == movementID && !$0.sets.isEmpty }
+        }
     }
 
     /// Creates a lift with no axes — one fixed exercise, so it has exactly
@@ -161,8 +174,67 @@ import Observation
             loading: loading,
             isCustom: true)
         customMovements.append(movement)
-        JSONStore.save(customMovements, to: Self.exercisesFilename)
+        saveCustomMovements()
         return movement
+    }
+
+    /// Renames a custom lift and/or changes its muscles, and pushes both into
+    /// every session that logged it — the same way `updateSplit` pushes a
+    /// renamed split into history.
+    ///
+    /// That's an exception to entries being frozen snapshots, and a safe one:
+    /// a custom lift has no axes, so it has exactly one variant and the key
+    /// never changes. Rewriting the snapshot only fixes the label and the
+    /// muscle filing. The set type isn't a parameter at all — see
+    /// `hasLoggedSets` — so recorded sets never change shape under you.
+    func updateCustomMovement(_ id: String, name: String,
+                              primary: MuscleGroup, secondary: Set<MuscleGroup>) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !exerciseNameExists(trimmed, excluding: id),
+              let i = customMovements.firstIndex(where: { $0.id == id })
+        else { return }
+
+        customMovements[i].name = trimmed
+        customMovements[i].primary = primary
+        customMovements[i].secondary = MuscleGroup.allCases.filter {
+            $0 != primary && secondary.contains($0)
+        }
+        saveCustomMovements()
+
+        let variant = customMovements[i].defaultVariant
+        if Self.relabel(id, as: variant, in: &workouts) { saveHistory() }
+        if var active = activeWorkout.map({ [$0] }),
+           Self.relabel(id, as: variant, in: &active) {
+            activeWorkout = active[0]
+            saveActive()
+        }
+    }
+
+    /// Swaps every entry of `movementID` for the fresh snapshot. Returns
+    /// whether anything changed, so callers only write files that need it.
+    private static func relabel(_ movementID: String, as variant: Variant,
+                                in sessions: inout [Workout]) -> Bool {
+        var changed = false
+        for w in sessions.indices {
+            for e in sessions[w].entries.indices
+            where sessions[w].entries[e].exercise.movementID == movementID {
+                sessions[w].entries[e].exercise = variant
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /// Takes a custom lift out of the library. History is untouched — every
+    /// logged entry carries its own copy, so past sessions keep the name and
+    /// sets they were logged with; the lift just stops being offered.
+    func deleteCustomMovement(_ id: String) {
+        customMovements.removeAll { $0.id == id }
+        saveCustomMovements()
+    }
+
+    private func saveCustomMovements() {
+        JSONStore.save(customMovements, to: Self.exercisesFilename)
     }
 
     // MARK: - Splits

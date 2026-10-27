@@ -83,4 +83,73 @@ struct CustomMovementTests {
                                      secondary: [], loading: .external) == nil)
         #expect(vm.customMovements.count == 1)
     }
+
+    // MARK: - Edit and delete
+
+    /// Logs one finished session with a set of `movement`, so there's history
+    /// for edits to reach.
+    private func logSession(of movement: Movement, in vm: WorkoutViewModel) {
+        vm.startWorkout(split: .push)
+        vm.editActive { workout in
+            workout.addExercise(movement.defaultVariant)
+            workout.addSet(.bodyweight(reps: 10, added: 0), toEntry: workout.entries[0].id)
+        }
+        vm.finishWorkout()
+    }
+
+    @Test func editsReachHistory() throws {
+        let vm = freshViewModel()
+        let made = try #require(vm.addCustomMovement(
+            name: "Scap Pulls", primary: .lats, secondary: [], loading: .bodyweight))
+        logSession(of: made, in: vm)
+
+        vm.updateCustomMovement(made.id, name: "Scap Depressions",
+                                primary: .traps, secondary: [.lats])
+
+        let logged = try #require(vm.workouts.first?.entries.first?.exercise)
+        #expect(logged.name == "Scap Depressions")
+        #expect(logged.primary == .traps)
+        #expect(logged.secondary == [.lats])
+        // Same key, so it's still one progression.
+        #expect(logged.id == made.id)
+        #expect(vm.workouts.loggedExercises.first?.name == "Scap Depressions")
+        // And the sets themselves are untouched.
+        #expect(vm.workouts[0].entries[0].sets.map(\.summary) == ["10 reps"])
+    }
+
+    @Test func aLiftCanKeepItsOwnName() throws {
+        let vm = freshViewModel()
+        let made = try #require(vm.addCustomMovement(
+            name: "Wall Sit", primary: .quads, secondary: [], loading: .timed))
+
+        vm.updateCustomMovement(made.id, name: "wall sit", primary: .quads, secondary: [.glutes])
+
+        #expect(vm.customMovements[0].name == "wall sit")
+        #expect(vm.customMovements[0].secondary == [.glutes])
+    }
+
+    @Test func deleteLeavesThePastAlone() throws {
+        let vm = freshViewModel()
+        let made = try #require(vm.addCustomMovement(
+            name: "Scap Pulls", primary: .lats, secondary: [], loading: .bodyweight))
+        logSession(of: made, in: vm)
+
+        vm.deleteCustomMovement(made.id)
+
+        #expect(vm.customMovements.isEmpty)
+        #expect(!vm.library.contains { $0.id == made.id })
+        #expect(vm.workouts[0].entries[0].exercise.name == "Scap Pulls")
+        #expect(WorkoutViewModel().workouts[0].entries[0].sets.count == 1)
+    }
+
+    @Test func setTypeLocksOnceSetsAreLogged() throws {
+        let vm = freshViewModel()
+        let made = try #require(vm.addCustomMovement(
+            name: "Scap Pulls", primary: .lats, secondary: [], loading: .bodyweight))
+        #expect(!vm.hasLoggedSets(made.id))
+
+        logSession(of: made, in: vm)
+
+        #expect(vm.hasLoggedSets(made.id))
+    }
 }

@@ -124,8 +124,9 @@ struct EntryMigrationTests {
 struct PickerSearchTests {
 
     private func search(_ query: String) -> [(movement: String, via: String?)] {
-        let picker = ExercisePickerView(split: .fullBody) { _ in }
-        return picker.matches(for: query).map { ($0.movement.id, $0.matchedVariantName) }
+        MovementCatalog.all
+            .compactMap { CatalogSearch.match($0, query: query) }
+            .map { ($0.movement.id, $0.matchedVariantName) }
     }
 
     @Test func aVariantOnlyNameFindsItsMovement() {
@@ -158,16 +159,5 @@ struct PickerSearchTests {
 
     @Test func nonsenseMatchesNothing() {
         #expect(search("zzzzzz").isEmpty)
-    }
-}
-
-private extension ExercisePickerView {
-
-    /// Runs the picker's own matcher over the whole catalog, independent of
-    /// which muscle groups the split happens to show.
-    func matches(for query: String) -> [Match] {
-        MovementCatalog.all.compactMap { movement in
-            match(movement, query: query)
-        }
     }
 }

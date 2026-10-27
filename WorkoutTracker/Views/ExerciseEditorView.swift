@@ -13,33 +13,43 @@ import SwiftUI
 /// picker adds it without a configurator. If two angles of a lift need their
 /// own history, they're two lifts.
 ///
-/// Same shape as `SplitEditorView`: the view collects values and hands them to
-/// `onSave`, and the caller decides what saving means (just store it, or store
-/// it and add it to the session).
+/// Same shape as `SplitEditorView`: one view for create and edit, collecting
+/// values and handing them to `onSave`. The caller decides what saving means
+/// — store it, store it and log it, or update an existing lift.
 struct ExerciseEditorView: View {
 
     typealias Save = (_ name: String, _ primary: MuscleGroup,
                       _ secondary: Set<MuscleGroup>, _ loading: LoadStyle) -> Void
 
+    let editing: Movement?
+    /// The lift already has logged sets, so its set type can't change.
+    let loadingLocked: Bool
     let onSave: Save
 
     /// `initialName` carries over whatever was typed into the picker's search,
-    /// since that's usually the name of the lift it couldn't find. Seeded
-    /// through the initial value so it's there on the sheet's first frame.
-    init(initialName: String = "", onSave: @escaping Save) {
+    /// since that's usually the name of the lift it couldn't find. Everything
+    /// is seeded through initial values so the fields are filled on the
+    /// sheet's first frame.
+    init(editing: Movement? = nil, loadingLocked: Bool = false,
+         initialName: String = "", onSave: @escaping Save) {
+        self.editing = editing
+        self.loadingLocked = loadingLocked
         self.onSave = onSave
-        _name = State(initialValue: initialName)
+        _name = State(initialValue: editing?.name ?? initialName)
+        _loading = State(initialValue: editing?.loading ?? .external)
+        _primary = State(initialValue: editing?.primary)
+        _secondary = State(initialValue: Set(editing?.secondary ?? []))
     }
 
     @Environment(WorkoutViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String
-    @State private var loading: LoadStyle = .external
+    @State private var loading: LoadStyle
     /// No default: every lift has a real answer, and preselecting Chest would
     /// quietly file half of them in the wrong section.
     @State private var primary: MuscleGroup?
-    @State private var secondary: Set<MuscleGroup> = []
+    @State private var secondary: Set<MuscleGroup>
     @State private var keyboardVisible = false
 
     /// Same column rule as the split editor, so the two muscle grids match.
@@ -50,7 +60,7 @@ struct ExerciseEditorView: View {
     }
 
     private var isDuplicate: Bool {
-        !trimmedName.isEmpty && vm.exerciseNameExists(trimmedName)
+        !trimmedName.isEmpty && vm.exerciseNameExists(trimmedName, excluding: editing?.id)
     }
 
     private var isValid: Bool {
@@ -85,7 +95,7 @@ struct ExerciseEditorView: View {
     // MARK: - Header
 
     private var header: some View {
-        BPHeader(title: "New Exercise", subtitle: subtitle) {
+        BPHeader(title: editing == nil ? "New Exercise" : "Edit Exercise", subtitle: subtitle) {
             Button { dismiss() } label: {
                 Text("[X]")
                     .font(BP.Font.readout)
@@ -141,7 +151,15 @@ struct ExerciseEditorView: View {
                     BPChip(label: style.displayName, isActive: loading == style) {
                         loading = style
                     }
+                    // The current one stays bright so you can still read it.
+                    .opacity(loadingLocked && loading != style ? 0.4 : 1)
                 }
+            }
+            .disabled(loadingLocked)
+
+            if loadingLocked {
+                Text("Locked · this lift has logged sets")
+                    .bpLabel(BP.Color.textTertiary)
             }
         }
     }
@@ -201,7 +219,7 @@ struct ExerciseEditorView: View {
             BPRule()
 
             // Outlined until usable, solid once it is — same as the split editor.
-            Button("Create Exercise") {
+            Button(editing == nil ? "Create Exercise" : "Save Changes") {
                 guard let primary else { return }
                 onSave(trimmedName, primary, secondary, loading)
                 dismiss()

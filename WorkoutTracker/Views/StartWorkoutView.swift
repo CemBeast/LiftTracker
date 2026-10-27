@@ -25,7 +25,7 @@ struct StartWorkoutView: View {
     @State private var editorTarget: EditorTarget?
     @State private var pendingDeletion: Split?
     @State private var isEditing = false
-    @State private var creatingExercise = false
+    @State private var showingLibrary = false
 
     @State private var reorder = BPReorder()
 
@@ -80,11 +80,8 @@ struct StartWorkoutView: View {
                     }
                 }
             }
-            .sheet(isPresented: $creatingExercise) {
-                ExerciseEditorView { name, primary, secondary, loading in
-                    vm.addCustomMovement(name: name, primary: primary,
-                                         secondary: secondary, loading: loading)
-                }
+            .navigationDestination(isPresented: $showingLibrary) {
+                ExerciseLibraryView()
             }
             .bpConfirm(
                 "Delete \(pendingDeletion?.name ?? "this split")?",
@@ -180,11 +177,12 @@ struct StartWorkoutView: View {
                 }
             }
 
-            // Side by side: both add to what the Start screen draws from, and
-            // stacking them would push the grid down another row on an SE.
+            // Side by side: stacking them would push the grid down another
+            // row on an SE. The library is where exercises are created, so
+            // this opens it rather than jumping straight to a blank form.
             HStack(spacing: BP.Space.sm) {
                 Button("+ Add Split") { editorTarget = .new }
-                Button("+ New Exercise") { creatingExercise = true }
+                Button("Exercises ›") { showingLibrary = true }
             }
             .buttonStyle(.bp)
             .lineLimit(1)
