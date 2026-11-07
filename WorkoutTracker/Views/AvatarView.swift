@@ -12,6 +12,11 @@ import SwiftUI
 /// Each muscle starts at the colour its sets earned that day (the calendar's
 /// bands) and steps back toward grey over its recovery time. See
 /// `Collection<Workout>.recovery(at:)` for the rule.
+///
+/// The clock for a session starts when it was started — sets carry no
+/// timestamps — so a muscle hit at the end of a long session reads an hour or
+/// two further along than it is. Against 24–84 hour recovery times that's
+/// within the noise of the numbers themselves.
 struct AvatarView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
@@ -21,7 +26,7 @@ struct AvatarView: View {
             // Colours change on a whole-hour scale; a minute is plenty to keep
             // an open tab honest without redrawing for nothing.
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                let recovery = vm.workouts.recovery(at: context.date)
+                let recovery = vm.trainedSessions.recovery(at: context.date)
 
                 // Header as a VStack sibling rather than a safeAreaInset, so the
                 // chart gets exactly the space left under it and scales to fill —

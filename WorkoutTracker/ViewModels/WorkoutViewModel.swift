@@ -39,6 +39,13 @@ import Observation
     /// this single optional drives which screen the Workout tab shows.
     private(set) var activeWorkout: Workout?
 
+    /// History plus the session in progress, so the Avatar lights each set
+    /// the moment it's logged instead of waiting for Finish. Exercises added
+    /// but not yet logged have no sets, so they light nothing.
+    var trainedSessions: [Workout] {
+        workouts + (activeWorkout.map { [$0] } ?? [])
+    }
+
     init() {
         // nil means no file yet (first launch) — that's just an empty history
         workouts = JSONStore.load([Workout].self, from: Self.historyFilename) ?? []
