@@ -88,6 +88,29 @@ struct MuscleMap: View {
     }
 }
 
+/// The muscle map's legend: a row of chips with the label printed *on* the
+/// colour — the same chip as the Split Mix swatches — so it still reads in
+/// greyscale. Hottest first, the order you'd read the colours in.
+struct MuscleKey: View {
+
+    let items: [(label: String, colour: Color)]
+
+    var body: some View {
+        HStack(spacing: BP.Space.sm) {
+            ForEach(items, id: \.label) { item in
+                Text(item.label)
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.base)
+                    .lineLimit(1)
+                    .padding(.horizontal, BP.Space.xs)
+                    .padding(.vertical, 2)
+                    .background(item.colour)
+                    .fixedSize()
+            }
+        }
+    }
+}
+
 extension MuscleLoad {
 
     /// The calendar's colour for the band — the recovery ramp read as "how

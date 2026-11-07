@@ -444,7 +444,7 @@ private struct DayMuscleMap: View {
             MuscleMap(tint: tint(sets))
                 .frame(height: 240)
 
-            key
+            MuscleKey(items: MuscleLoad.allCases.reversed().map { ($0.range, $0.colour) })
 
             Text(readout(sets))
                 .font(BP.Font.micro)
@@ -459,23 +459,6 @@ private struct DayMuscleMap: View {
 
     private func tint(_ sets: [MuscleGroup: Double]) -> [MuscleGroup: Color] {
         sets.compactMapValues { MuscleLoad(sets: $0)?.colour }
-    }
-
-    /// Heaviest first, the same order you'd read the colours in. Same chip as
-    /// the Split Mix swatches: the label sits *on* the colour, so the key
-    /// still reads in greyscale.
-    private var key: some View {
-        HStack(spacing: BP.Space.sm) {
-            ForEach(MuscleLoad.allCases.reversed(), id: \.self) { load in
-                Text(load.range)
-                    .font(BP.Font.micro)
-                    .foregroundStyle(BP.Color.base)
-                    .padding(.horizontal, BP.Space.xs)
-                    .padding(.vertical, 2)
-                    .background(load.colour)
-                    .fixedSize()
-            }
-        }
     }
 
     /// `Quads 8 · Glutes 5½ · Hamstrings 2½`, heaviest first. Muscles under
