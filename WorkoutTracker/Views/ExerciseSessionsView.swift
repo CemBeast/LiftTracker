@@ -32,6 +32,10 @@ struct ExerciseSessionsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: BP.Space.md) {
+                if let progress = LiftProgress(sessions: sessions) {
+                    LiftProgressChart(progress: progress)
+                }
+
                 ForEach(sessions) { session in
                     panel(for: session)
                 }

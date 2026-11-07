@@ -302,7 +302,7 @@ struct WorkoutSet: Identifiable, Codable, Equatable {
 
     /// A true minus sign rather than a hyphen, so it lines up with the digits
     /// in a monospaced column instead of sitting high and short.
-    private static func addedText(_ added: Double) -> String {
+    static func addedText(_ added: Double) -> String {
         let magnitude = abs(added).formatted(.number.precision(.fractionLength(0...1)))
         return "\(added < 0 ? "−" : "+")\(magnitude) lb"
     }

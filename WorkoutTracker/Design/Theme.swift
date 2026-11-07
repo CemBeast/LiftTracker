@@ -187,6 +187,22 @@ enum BP {
         static let control: CGFloat = 2
     }
 
+    /// Plot geometry for Swift Charts. Plot heights are fixed because a chart
+    /// has no intrinsic size; the labels around them still scale with Dynamic
+    /// Type.
+    enum Chart {
+        /// A trend line's plot.
+        static let lineHeight: CGFloat = 132
+        /// A count strip under a trend line.
+        static let barHeight: CGFloat = 44
+        /// Space between the two, which the count strip's caption sits in.
+        static let bandGap: CGFloat = 24
+        static let barWidth: CGFloat = 6
+        static let stroke: CGFloat = 2
+        /// Point marker area, in Swift Charts' `symbolSize` units (pt²).
+        static let point: CGFloat = 36
+    }
+
     /// Spacing of the background grid, in points.
     static let gridCell: CGFloat = 22
     /// Every Nth grid line is drawn brighter.

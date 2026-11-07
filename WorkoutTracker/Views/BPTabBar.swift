@@ -41,12 +41,19 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct BPTabBar: View {
 
     @Binding var selection: AppTab
+    /// Tapping the tab you're already on — the iOS convention for "take me
+    /// back to the top of this tab". The owner decides what that means per tab.
+    var onReselect: (AppTab) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases) { tab in
                 Button {
-                    withAnimation(.snappy(duration: 0.18)) { selection = tab }
+                    if tab == selection {
+                        onReselect(tab)
+                    } else {
+                        withAnimation(.snappy(duration: 0.18)) { selection = tab }
+                    }
                 } label: {
                     item(for: tab)
                 }
