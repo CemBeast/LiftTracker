@@ -69,6 +69,9 @@ enum MuscleGroup: String, CaseIterable, Codable {
     case triceps
     case forearms
     case lats
+    /// The spinal erectors. Hinges and back extensions — the lifts that used
+    /// to be filed under `.lats` for want of anywhere better.
+    case lowerBack
     case frontDeltoids
     case sideDeltoids
     case rearDeltoids
@@ -392,6 +395,7 @@ extension MuscleGroup {
         case .triceps:       "Triceps"
         case .forearms:      "Forearms"
         case .lats:          "Back"
+        case .lowerBack:     "Lower Back"
         case .frontDeltoids: "Front Delts"
         case .sideDeltoids:  "Side Delts"
         case .rearDeltoids:  "Rear Delts"
@@ -701,9 +705,9 @@ extension Double {
 extension Split {
 
     static let upper = Split(id: "upper", name: "Upper",
-                             muscleGroups: [.chest, .lats, .frontDeltoids, .sideDeltoids,
-                                            .rearDeltoids, .traps, .biceps, .triceps,
-                                            .forearms, .core])
+                             muscleGroups: [.chest, .lats, .lowerBack, .frontDeltoids,
+                                            .sideDeltoids, .rearDeltoids, .traps, .biceps,
+                                            .triceps, .forearms, .core])
 
     static let lower = Split(id: "lower", name: "Lower",
                              muscleGroups: [.quads, .hamstrings, .glutes,
@@ -713,7 +717,8 @@ extension Split {
                             muscleGroups: [.chest, .frontDeltoids, .sideDeltoids, .triceps])
 
     static let pull = Split(id: "pull", name: "Pull",
-                            muscleGroups: [.lats, .rearDeltoids, .traps, .biceps, .forearms])
+                            muscleGroups: [.lats, .lowerBack, .rearDeltoids, .traps, .biceps,
+                                           .forearms])
 
     static let legs = Split(id: "legs", name: "Legs",
                             muscleGroups: [.quads, .hamstrings, .glutes,

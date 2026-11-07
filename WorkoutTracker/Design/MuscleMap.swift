@@ -38,6 +38,10 @@ enum BodyChart {
 struct MuscleMap: View {
 
     var chart: BodyChart = .male
+    /// The colour to paint each muscle group. Groups left out stay at the
+    /// plate's resting grey — the caller decides what "lit" means (recovery on
+    /// the avatar, hit-that-day on the calendar), this view only paints it.
+    var tint: [MuscleGroup: Color] = [:]
 
     var body: some View {
         HStack(alignment: .top, spacing: BP.Space.md) {
@@ -52,13 +56,20 @@ struct MuscleMap: View {
 
     private func plate(_ asset: String, label: String) -> some View {
         VStack(spacing: BP.Space.xs) {
-            Image(asset)
-                .resizable()
-                // Plates were upsampled 4× when cut, but the reference itself
-                // is small; high-quality filtering keeps the lines soft.
-                .interpolation(.high)
-                .scaledToFit()
-                .accessibilityHidden(true)
+            ZStack {
+                layer(asset)
+
+                // Each mask is the same size as its plate, so stacking them
+                // registers exactly. Only groups this plate actually has a
+                // mask for are drawn — there's no back-view chest to ask for.
+                ForEach(MuscleMasks.groups[asset] ?? [], id: \.self) { group in
+                    if let colour = tint[group] {
+                        layer("\(asset)-\(group.rawValue)")
+                            .foregroundStyle(colour)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
 
             Text(label)
                 .bpLabel(BP.Color.textTertiary)
@@ -66,10 +77,34 @@ struct MuscleMap: View {
                 .minimumScaleFactor(0.7)
         }
     }
+
+    private func layer(_ asset: String) -> some View {
+        Image(asset)
+            .resizable()
+            // Plates were upsampled 4× when cut, but the reference itself is
+            // small; high-quality filtering keeps the lines soft.
+            .interpolation(.high)
+            .scaledToFit()
+    }
+}
+
+extension MuscleLoad {
+
+    /// The calendar's colour for the band — the recovery ramp read as "how
+    /// hard", so a day's map and the avatar speak the same three colours.
+    var colour: Color {
+        switch self {
+        case .heavy:    BP.Color.recoveryHit
+        case .moderate: BP.Color.recoveryMid
+        case .light:    BP.Color.recoveryLate
+        }
+    }
 }
 
 #Preview {
-    MuscleMap()
+    MuscleMap(tint: [.chest: BP.Color.recoveryHit, .triceps: BP.Color.recoveryHit,
+                     .sideDeltoids: BP.Color.recoveryMid, .quads: BP.Color.recoveryMid,
+                     .lowerBack: BP.Color.recoveryLate, .hamstrings: BP.Color.recoveryLate])
         .padding(BP.Space.lg)
         .bpScreen()
 }

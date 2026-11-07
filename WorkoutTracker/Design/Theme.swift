@@ -115,6 +115,30 @@ enum BP {
         static func trace(_ index: Int) -> SwiftUI.Color {
             traces.indices.contains(index) ? traces[index] : traceOther
         }
+
+        // MARK: Recovery
+        //
+        // The muscle map's heat: how recently a muscle was trained. Red the
+        // day it's hit, orange about halfway recovered, yellow nearly there,
+        // then back to the plate's resting grey.
+        //
+        // Like the traces, these are data and only ever fill a muscle on the
+        // map (or that map's legend swatch) — never a border, button, header or
+        // icon. That's the one place red means something other than `danger`.
+        //
+        // A *sequential* ramp, unlike the traces: lightness climbs from red to
+        // yellow, so "how recently" still reads in greyscale or for a red-green
+        // colour-blind eye. All three are pure, saturated heat colours so they
+        // can't be mistaken for the muted amber or lime traces, and the red
+        // leans orange where `danger` leans pink, so a lit chest never reads as
+        // a delete button.
+
+        /// Just trained — the day it's hit.
+        static let recoveryHit  = SwiftUI.Color(red: 1.0, green: 0.290, blue: 0.239)  // #FF4A3D
+        /// About halfway recovered.
+        static let recoveryMid  = SwiftUI.Color(red: 1.0, green: 0.604, blue: 0.239)  // #FF9A3D
+        /// Nearly recovered.
+        static let recoveryLate = SwiftUI.Color(red: 1.0, green: 0.894, blue: 0.361)  // #FFE45C
     }
 
     // MARK: Typography

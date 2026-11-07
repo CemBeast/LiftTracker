@@ -330,7 +330,7 @@ private struct DayPanel: View {
             heading
 
             if day.isTrained {
-                MuscleMapPlaceholder(day: day)
+                DayMuscleMap(day: day)
 
                 ForEach(day.workouts) { workout in
                     ForEach(workout.entries) { entry in
@@ -418,51 +418,74 @@ private struct DayPanel: View {
     }
 }
 
-/// **Placeholder.** Stands in for the figure with the day's muscle groups lit
-/// up, so the layout around it is real while the scoring that drives it isn't.
+/// The day's training drawn on the body: every muscle the day's sets reached,
+/// coloured by how many hard sets it got (see `MuscleLoad`), with a key and
+/// the exact counts underneath.
 ///
-/// It draws the real `MuscleMap`, so the room it takes is final — but it is
-/// deliberately labelled, because an unlabelled figure that ignores the day's
-/// training reads as a bug. Drop the label once the map can tint the muscles
-/// a day's entries worked.
-private struct MuscleMapPlaceholder: View {
+/// The counts aren't decoration — they're what keeps the map readable without
+/// colour, and they answer "why is that orange" without a tap.
+private struct DayMuscleMap: View {
 
     let day: TrainingDay
 
     var body: some View {
+        let sets = day.workouts.flatMap(\.entries).setsByMuscle
+
         VStack(spacing: BP.Space.sm) {
             HStack {
                 Text("Muscle map").bpLabel()
                 Spacer(minLength: BP.Space.sm)
-                Text("Placeholder")
+                Text("Sets / muscle")
                     .bpLabel(BP.Color.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
 
-            MuscleMap()
+            MuscleMap(tint: tint(sets))
                 .frame(height: 240)
 
-            Text(groups)
+            key
+
+            Text(readout(sets))
                 .font(BP.Font.micro)
-                .foregroundStyle(BP.Color.textTertiary)
+                .foregroundStyle(BP.Color.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(4)
                 .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .bpPanel()
     }
 
-    /// The groups the day's splits covered — what the figure will highlight
-    /// once it can, spelled out in the meantime so the panel still informs.
-    private var groups: String {
-        let names = day.workouts
-            .flatMap(\.split.muscleGroups)
-            .reduce(into: [MuscleGroup]()) { unique, group in
-                if !unique.contains(group) { unique.append(group) }
-            }
-            .map(\.displayName)
+    private func tint(_ sets: [MuscleGroup: Double]) -> [MuscleGroup: Color] {
+        sets.compactMapValues { MuscleLoad(sets: $0)?.colour }
+    }
 
-        return names.isEmpty ? "—" : names.joined(separator: " · ")
+    /// Heaviest first, the same order you'd read the colours in. Same chip as
+    /// the Split Mix swatches: the label sits *on* the colour, so the key
+    /// still reads in greyscale.
+    private var key: some View {
+        HStack(spacing: BP.Space.sm) {
+            ForEach(MuscleLoad.allCases.reversed(), id: \.self) { load in
+                Text(load.range)
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.base)
+                    .padding(.horizontal, BP.Space.xs)
+                    .padding(.vertical, 2)
+                    .background(load.colour)
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// `Quads 8 · Glutes 5½ · Hamstrings 2½`, heaviest first. Muscles under
+    /// half a set can't occur — the smallest contribution is a secondary's ½.
+    private func readout(_ sets: [MuscleGroup: Double]) -> String {
+        let rows = sets
+            .sorted { $0.value != $1.value ? $0.value > $1.value
+                                           : $0.key.displayName < $1.key.displayName }
+            .map { "\($0.key.displayName) \($0.value.setCountText)" }
+        return rows.isEmpty ? "No sets logged" : rows.joined(separator: " · ")
     }
 }
 

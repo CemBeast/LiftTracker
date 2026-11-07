@@ -463,14 +463,12 @@ enum MovementCatalog {
         loading: .bodyweight
     )
 
-    /// Filed under Back because that's where you'd look for it — `MuscleGroup`
-    /// has no erectors, and `.lats` is the group the UI already calls "Back".
     /// Bodyweight by default, which is the point: this is one of the lifts you
     /// load by hugging a plate.
     static let backExtension = Movement(
         id: "back-extension",
         name: "Back Extension",
-        primary: .lats,
+        primary: .lowerBack,
         secondary: [.glutes, .hamstrings],
         loading: .bodyweight,
         axes: [
@@ -1299,7 +1297,7 @@ enum MovementCatalog {
         id: "stiff-leg-deadlift",
         name: "Stiff-Leg Deadlift",
         primary: .hamstrings,
-        secondary: [.glutes, .lats, .forearms],
+        secondary: [.glutes, .lowerBack, .lats, .forearms],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1315,7 +1313,7 @@ enum MovementCatalog {
         id: "deadlift",
         name: "Deadlift",
         primary: .hamstrings,
-        secondary: [.glutes, .lats, .traps, .forearms, .quads],
+        secondary: [.glutes, .lowerBack, .lats, .traps, .forearms, .quads],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1343,7 +1341,7 @@ enum MovementCatalog {
         id: "romanian-deadlift",
         name: "Romanian Deadlift",
         primary: .hamstrings,
-        secondary: [.glutes, .lats, .forearms],
+        secondary: [.glutes, .lowerBack, .lats, .forearms],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1383,7 +1381,7 @@ enum MovementCatalog {
         id: "good-morning",
         name: "Good Morning",
         primary: .hamstrings,
-        secondary: [.glutes],
+        secondary: [.glutes, .lowerBack],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1483,7 +1481,7 @@ enum MovementCatalog {
         id: "reverse-hyperextension",
         name: "Reverse Hyperextension",
         primary: .glutes,
-        secondary: [.hamstrings, .lats],
+        secondary: [.hamstrings, .lowerBack],
         loading: .external
     )
 

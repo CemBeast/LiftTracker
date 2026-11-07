@@ -37,7 +37,8 @@ near-square corners. It is deliberately not a stock-iOS look.
    no magic numbers for padding.
    - Color → `BP.Color.*` (`base`, `panel`, `well`, `accent`, `danger`,
      `textPrimary/Secondary/Tertiary`, `hairline`, `hairlineFaint`,
-     `traces`/`trace(_:)`/`traceOther` — data marks only, see rule 3)
+     `traces`/`trace(_:)`/`traceOther` and `recoveryHit/Mid/Late` — data
+     marks only, see rule 3)
    - Type → `BP.Font.*` (`display`, `title`, `heading`, `body`, `readout`,
      `figure`, `label`, `micro`) — all monospaced
    - Spacing → `BP.Space.*` (4 / 8 / 12 / 16 / 24 / 32)
@@ -48,15 +49,20 @@ near-square corners. It is deliberately not a stock-iOS look.
    If something genuinely isn't expressible in the tokens, **add a token** to
    `Theme.swift` rather than one-off styling a view.
 
-3. **Hue is data. Cyan is interface. Red is danger.**
+3. **Hue is data. Cyan is interface. Red is danger — or muscle training.**
    Cyan carries active state, hairlines, and key numbers. `BP.Color.danger` is
    reserved for destructive actions.
+   **Muscle training:** the muscle map's recovery heat is the one other place
+   red appears — `BP.Color.recoveryHit` (just trained) → `recoveryMid` (about
+   half recovered) → `recoveryLate` (nearly recovered) → the plate's resting
+   grey. These fill muscles on `MuscleMap` and its legend swatches only, never
+   anything interactive or structural, and are never used as `danger`.
    **Live mode:** while a session is running, `BP.Color.accent` is phosphor
    green (`BP.Color.live`) app-wide, switched by `BPTheme.isLive` from
    `WorkoutTrackerApp`. Always read `accent` (never `cyan`) for interface so
    the swap reaches it; `BP.Color.cyan` is only for the first trace, which
    must stay cyan because it's data.
-   The **only** other hues are `BP.Color.traces` — five categorical fills
+   Besides recovery, the **only** other hues are `BP.Color.traces` — five categorical fills
    (cyan, amber, violet, lime, magenta) plus `traceOther` for the sixth
    category onward. A trace may fill a chart segment, a calendar cell, or a
    swatch. It must **never** touch a border, button, header, hairline, or icon.
