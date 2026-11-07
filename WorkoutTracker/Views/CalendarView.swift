@@ -421,10 +421,10 @@ private struct DayPanel: View {
 /// **Placeholder.** Stands in for the figure with the day's muscle groups lit
 /// up, so the layout around it is real while the scoring that drives it isn't.
 ///
-/// It draws the actual `BodyFigure` at a flat level rather than a grey box, to
-/// hold the right amount of room — but it is deliberately labelled, because an
-/// unlabelled figure that ignores the day's training reads as a bug. Replace
-/// the body of this view once `Physique` can be computed from a day's entries.
+/// It draws the real `MuscleMap`, so the room it takes is final — but it is
+/// deliberately labelled, because an unlabelled figure that ignores the day's
+/// training reads as a bug. Drop the label once the map can tint the muscles
+/// a day's entries worked.
 private struct MuscleMapPlaceholder: View {
 
     let day: TrainingDay
@@ -438,9 +438,8 @@ private struct MuscleMapPlaceholder: View {
                     .bpLabel(BP.Color.textTertiary)
             }
 
-            BodyFigure(physique: Physique(uniform: 0.3))
-                .frame(height: 190)
-                .opacity(0.5)
+            MuscleMap()
+                .frame(height: 240)
 
             Text(groups)
                 .font(BP.Font.micro)
