@@ -111,9 +111,10 @@ struct VariantConfiguratorView: View {
         .bpCornerMarks(BP.Color.accent)
     }
 
-    /// "CHEST · WEIGHTED · ALSO FRONT DELTS, TRICEPS"
+    /// "CHEST · WEIGHTED · ALSO FRONT DELTS, TRICEPS", or "QUADS + ADDUCTORS · …"
+    /// when an option makes a second muscle a full target.
     private var subtitle: String {
-        var parts = [variant.primary.displayName.uppercased(),
+        var parts = [variant.fullCredit.map { $0.displayName.uppercased() }.joined(separator: " + "),
                      variant.loading.displayName.uppercased()]
         if !variant.secondary.isEmpty {
             parts.append("ALSO " + variant.secondary

@@ -158,15 +158,21 @@ struct Choice: Identifiable, Codable, Hashable {
     /// Muscles this option pulls in beyond the movement's own — a close grip on
     /// a bench press recruits triceps that the standard grip doesn't.
     var addsMuscles: [MuscleGroup] = []
+    /// Muscles this option makes a full target alongside the movement's
+    /// primary — a plié stance turns a squat into an adductor lift as much as
+    /// a quad one, so those sets count whole, not half.
+    var promotesMuscles: [MuscleGroup] = []
 
     init(_ id: String, _ label: String, naming: Naming? = nil, gates: [Gate] = [],
-         loading: LoadStyle? = nil, addsMuscles: [MuscleGroup] = []) {
+         loading: LoadStyle? = nil, addsMuscles: [MuscleGroup] = [],
+         promotesMuscles: [MuscleGroup] = []) {
         self.id = id
         self.label = label
         self.naming = naming
         self.gates = gates
         self.loading = loading
         self.addsMuscles = addsMuscles
+        self.promotesMuscles = promotesMuscles
     }
 }
 
@@ -289,7 +295,8 @@ extension Movement {
             movementID: id,
             name: Self.name(base: name, picked: picked),
             primary: primary,
-            secondary: Self.muscles(secondary, adding: picked),
+            coPrimary: Self.promoted(picked, past: primary),
+            secondary: Self.muscles(secondary, adding: picked, past: primary),
             // Last override wins; in practice at most one option touches loading.
             loading: picked.compactMap(\.loading).last ?? loading,
             selections: selections
@@ -354,9 +361,18 @@ extension Movement {
 
     /// Movement's own secondary muscles plus anything the options recruit,
     /// de-duplicated and in anatomical order so two variants that reach the
-    /// same set never list it differently.
-    private static func muscles(_ base: [MuscleGroup], adding picked: [Choice]) -> [MuscleGroup] {
-        let all = Set(base + picked.flatMap(\.addsMuscles))
+    /// same set never list it differently. A muscle an option promotes to full
+    /// credit leaves this list — it's counted once, as a whole set.
+    private static func muscles(_ base: [MuscleGroup], adding picked: [Choice],
+                                past primary: MuscleGroup) -> [MuscleGroup] {
+        let full = Set(promoted(picked, past: primary) + [primary])
+        let all = Set(base + picked.flatMap(\.addsMuscles)).subtracting(full)
+        return MuscleGroup.allCases.filter(all.contains)
+    }
+
+    /// Muscles the options promote to full credit, beyond the primary itself.
+    private static func promoted(_ picked: [Choice], past primary: MuscleGroup) -> [MuscleGroup] {
+        let all = Set(picked.flatMap(\.promotesMuscles)).subtracting([primary])
         return MuscleGroup.allCases.filter(all.contains)
     }
 }
@@ -378,10 +394,18 @@ struct Variant: Identifiable, Codable, Hashable {
     /// Groups every variant of the lift, for a future movement-level view.
     let movementID: String
     let name: String
+    /// Where the lift is filed — its picker group, its "Main" line.
     let primary: MuscleGroup
+    /// Other muscles worked as fully as the primary, like adductors on a plié
+    /// squat. Empty for most lifts, and for every entry logged before this
+    /// existed, which is exactly what those entries meant.
+    let coPrimary: [MuscleGroup]
     let secondary: [MuscleGroup]
     let loading: LoadStyle
     let selections: [AxisSelection]
+
+    /// Every muscle a set counts whole for, primary first.
+    var fullCredit: [MuscleGroup] { [primary] + coPrimary }
 
     func choice(on axis: AxisKind) -> String? {
         selections.first { $0.axis == axis }?.choice
@@ -391,6 +415,26 @@ struct Variant: Identifiable, Codable, Hashable {
     /// configurator can be reopened on exactly what's already being logged.
     var asRequest: [AxisKind: String] {
         Dictionary(uniqueKeysWithValues: selections.map { ($0.axis, $0.choice) })
+    }
+}
+
+extension Variant {
+
+    private enum CodingKeys: String, CodingKey {
+        case id, movementID, name, primary, coPrimary, secondary, loading, selections
+    }
+
+    /// Hand-written only so entries saved before `coPrimary` existed still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        movementID = try c.decode(String.self, forKey: .movementID)
+        name = try c.decode(String.self, forKey: .name)
+        primary = try c.decode(MuscleGroup.self, forKey: .primary)
+        coPrimary = try c.decodeIfPresent([MuscleGroup].self, forKey: .coPrimary) ?? []
+        secondary = try c.decode([MuscleGroup].self, forKey: .secondary)
+        loading = try c.decode(LoadStyle.self, forKey: .loading)
+        selections = try c.decode([AxisSelection].self, forKey: .selections)
     }
 }
 

@@ -15,7 +15,11 @@ import Testing
 struct MuscleLoadTests {
 
     private func entry(_ movement: Movement, sets: Int) -> ExerciseEntry {
-        ExerciseEntry(exercise: movement.variant([:]),
+        entry(movement.variant([:]), sets: sets)
+    }
+
+    private func entry(_ variant: Variant, sets: Int) -> ExerciseEntry {
+        ExerciseEntry(exercise: variant,
                       sets: Array(repeating: WorkoutSet(kind: .weighted(weight: 100, reps: 8)),
                                   count: sets))
     }
@@ -37,6 +41,15 @@ struct MuscleLoadTests {
         #expect(sets[.triceps] == 2)
         #expect(sets[.frontDeltoids] == 2)
         #expect(sets[.quads] == nil)
+    }
+
+    @Test func aFullTargetCountsWhole() {
+        let close = MovementCatalog.benchPress.variant([.width: "close"])
+        let sets = [entry(close, sets: 4)].setsByMuscle
+
+        #expect(sets[.chest] == 4)
+        #expect(sets[.triceps] == 4)
+        #expect(sets[.frontDeltoids] == 2)
     }
 
     @Test func exercisesHittingTheSameMuscleAddUp() {

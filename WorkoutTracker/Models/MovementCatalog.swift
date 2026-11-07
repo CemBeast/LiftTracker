@@ -9,7 +9,7 @@ import Foundation
 
 // MARK: - Movement catalog
 //
-// The built-in lifts — 58 movements standing in for several thousand variants.
+// The built-in lifts — 64 movements standing in for several thousand variants.
 // Ids are permanent: renaming a movement or relabelling an option is free, but
 // changing an `id` — a movement's or a `Choice`'s — orphans every workout that
 // already logged it.
@@ -83,7 +83,7 @@ enum MovementCatalog {
                 Choice("close", "Close",
                        naming: .width("Close-Grip"),
                        gates: [Gate(.equipment, "barbell", "smith")],
-                       addsMuscles: [.triceps]),
+                       promotesMuscles: [.triceps]),
                 Choice("wide", "Wide",
                        naming: .width("Wide-Grip"),
                        gates: [Gate(.equipment, "barbell", "smith")]),
@@ -164,7 +164,7 @@ enum MovementCatalog {
                 Choice("close", "Close",
                        naming: .whole("Diamond Push-Up"),
                        gates: [Gate(.equipment, "floor")],
-                       addsMuscles: [.triceps]),
+                       promotesMuscles: [.triceps]),
                 Choice("wide", "Wide",
                        naming: .width("Wide-Grip"), gates: [Gate(.equipment, "floor")]),
             ]),
@@ -191,7 +191,7 @@ enum MovementCatalog {
 
     // MARK: - Back
 
-    static let back: [Movement] = [latPulldown, pullUp, scapularPullUp, seatedCableRow,
+    static let back: [Movement] = [latPulldown, pullUp, seatedCableRow,
                                    bentOverRow, invertedRow, pullover, straightArmPulldown,
                                    backExtension]
 
@@ -204,7 +204,7 @@ enum MovementCatalog {
         id: "lat-pulldown",
         name: "Lat Pulldown",
         primary: .lats,
-        secondary: [.biceps, .rearDeltoids],
+        secondary: [.biceps, .forearms, .rearDeltoids],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -214,7 +214,7 @@ enum MovementCatalog {
             Axis(.grip, [
                 Choice("pronated",  "Overhand"),
                 Choice("supinated", "Underhand",
-                       naming: .suffix("Underhand"), addsMuscles: [.biceps]),
+                       naming: .suffix("Underhand"), promotesMuscles: [.biceps]),
                 Choice("neutral",   "Neutral", naming: .suffix("Neutral-Grip")),
             ]),
             Axis(.attachment, [
@@ -267,7 +267,7 @@ enum MovementCatalog {
         id: "pull-up",
         name: "Pull-Up",
         primary: .lats,
-        secondary: [.biceps, .forearms],
+        secondary: [.biceps, .forearms, .rearDeltoids],
         loading: .bodyweight,
         axes: [
             Axis(.equipment, [
@@ -277,7 +277,7 @@ enum MovementCatalog {
             Axis(.grip, [
                 Choice("pronated",  "Overhand"),
                 Choice("supinated", "Underhand",
-                       naming: .whole("Chin-Up"), addsMuscles: [.biceps]),
+                       naming: .whole("Chin-Up"), promotesMuscles: [.biceps]),
                 Choice("neutral",   "Neutral", naming: .suffix("Neutral-Grip")),
             ]),
             Axis(.width, [
@@ -374,7 +374,9 @@ enum MovementCatalog {
                        gates: [Gate(.equipment, "dumbbell", "t-bar", "landmine", "machine")]),
             ]),
             Axis(.angle, [
-                Choice("bent-over", "Bent-Over"),
+                // Holding the hinge is the lower back's whole job here, so
+                // lying on a bench takes it out.
+                Choice("bent-over", "Bent-Over", addsMuscles: [.lowerBack]),
                 // Barbell is in here for the seal row — same lift, face down on
                 // a raised bench, and the reason it's not its own movement is
                 // that it shares a progression with the rest of these.
@@ -458,8 +460,8 @@ enum MovementCatalog {
     static let scapularPullUp = Movement(
         id: "scapular-pull-up",
         name: "Scapular Pull-Up",
-        primary: .lats,
-        secondary: [.traps],
+        primary: .traps,
+        secondary: [.lats],
         loading: .bodyweight
     )
 
@@ -481,7 +483,7 @@ enum MovementCatalog {
 
     // MARK: - Traps
 
-    static let traps: [Movement] = [shrug, uprightRow]
+    static let traps: [Movement] = [shrug, scapularPullUp]
 
     static let shrug = Movement(
         id: "shrug",
@@ -510,8 +512,8 @@ enum MovementCatalog {
     static let uprightRow = Movement(
         id: "upright-row",
         name: "Upright Row",
-        primary: .traps,
-        secondary: [.sideDeltoids, .biceps],
+        primary: .sideDeltoids,
+        secondary: [.biceps, .traps],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -536,7 +538,7 @@ enum MovementCatalog {
     // MARK: - Shoulders
 
     static let shoulders: [Movement] = [overheadPress, arnoldPress, frontRaise,
-                                        lateralRaise, facePull, rearDeltFly]
+                                        lateralRaise, uprightRow, facePull, rearDeltFly]
 
     /// Single-arm and alternating need a load per hand, so both are gated to the
     /// implements you hold one of. A machine has no standing option, so picking
@@ -648,7 +650,7 @@ enum MovementCatalog {
         id: "face-pull",
         name: "Face Pull",
         primary: .rearDeltoids,
-        secondary: [.traps, .sideDeltoids],
+        secondary: [.traps],
         loading: .external,
         axes: [
             Axis(.attachment, [
@@ -716,17 +718,14 @@ enum MovementCatalog {
                 Choice("supinated", "Underhand"),
                 Choice("neutral", "Neutral",
                        naming: .whole("Hammer Curl"),
-                       gates: [Gate(.equipment, "dumbbell", "cable")],
-                       addsMuscles: [.forearms]),
+                       gates: [Gate(.equipment, "dumbbell", "cable")]),
                 Choice("pronated", "Overhand",
                        naming: .whole("Reverse Curl"),
-                       gates: [Gate(.equipment, "barbell", "ez-bar", "cable", "dumbbell")],
-                       addsMuscles: [.forearms]),
+                       gates: [Gate(.equipment, "barbell", "ez-bar", "cable", "dumbbell")]),
                 // Supinate up, pronate down. Only possible with a free hand.
                 Choice("rotating", "Rotating",
                        naming: .whole("Zottman Curl"),
-                       gates: [Gate(.equipment, "dumbbell")],
-                       addsMuscles: [.forearms]),
+                       gates: [Gate(.equipment, "dumbbell")]),
             ]),
             Axis(.angle, [
                 Choice("standing", "Standing"),
@@ -952,7 +951,7 @@ enum MovementCatalog {
         id: "plank",
         name: "Plank",
         primary: .core,
-        secondary: [.frontDeltoids],
+        secondary: [],
         loading: .timed,
         axes: [
             Axis(.angle, [
@@ -1056,7 +1055,7 @@ enum MovementCatalog {
         id: "ab-wheel-rollout",
         name: "Ab Wheel Rollout",
         primary: .core,
-        secondary: [.lats],
+        secondary: [.lats, .lowerBack],
         loading: .bodyweight,
         axes: [
             Axis(.angle, [
@@ -1100,7 +1099,7 @@ enum MovementCatalog {
     // MARK: - Legs
 
     static let legs: [Movement] = [squat, legPress, legExtension, lunge,
-                                   bulgarianSplitSquat, stepUp, sissySquat, plieSquat,
+                                   bulgarianSplitSquat, stepUp, sissySquat,
                                    deadlift, romanianDeadlift, stiffLegDeadlift,
                                    legCurl, goodMorning, nordicCurl, gluteHamRaise,
                                    hipThrust, gluteBridge, cableKickback, cablePullThrough,
@@ -1119,7 +1118,9 @@ enum MovementCatalog {
         loading: .external,
         axes: [
             Axis(.equipment, [
-                Choice("barbell",    "Barbell"),
+                // Only a free bar loads the spine enough to count — a hack,
+                // belt or pendulum squat, or a goblet, leaves the lower back out.
+                Choice("barbell",    "Barbell",    addsMuscles: [.lowerBack]),
                 Choice("dumbbell",   "Dumbbell",   naming: .equip("Dumbbell")),
                 Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
                 Choice("smith",      "Smith",      naming: .equip("Smith Machine")),
@@ -1144,11 +1145,17 @@ enum MovementCatalog {
                        naming: .whole("Goblet Squat"),
                        gates: [Gate(.equipment, "dumbbell", "kettlebell")]),
             ]),
+            // Adductors work at any depth-reaching width, and become a full
+            // target with the toes turned out wide. A narrow stance is quads.
             Axis(.stance, [
-                Choice("standard", "Standard"),
+                Choice("standard", "Standard", addsMuscles: [.adductors]),
                 Choice("wide",   "Wide",   naming: .stance("Wide-Stance"),
                        addsMuscles: [.adductors]),
                 Choice("narrow", "Narrow", naming: .stance("Narrow-Stance")),
+                // The ballerina stance: very wide, toes turned well out. That
+                // turnout moves the work to the inner thigh.
+                Choice("plie",   "Plié",   naming: .stance("Plié"),
+                       promotesMuscles: [.adductors]),
             ]),
         ]
     )
@@ -1165,12 +1172,18 @@ enum MovementCatalog {
                 Choice("horizontal", "Horizontal", naming: .angle("Horizontal")),
                 Choice("vertical",   "Vertical",   naming: .angle("Vertical")),
             ]),
+            // Same adductor rule as the squat.
             Axis(.stance, [
-                Choice("standard", "Standard"),
-                Choice("wide",   "Wide",   naming: .stance("Wide-Stance")),
+                Choice("standard", "Standard", addsMuscles: [.adductors]),
+                Choice("wide",   "Wide",   naming: .stance("Wide-Stance"),
+                       addsMuscles: [.adductors]),
                 Choice("narrow", "Narrow", naming: .stance("Narrow-Stance")),
-                Choice("high",   "High",   naming: .stance("High-Foot")),
-                Choice("low",    "Low",    naming: .stance("Low-Foot")),
+                Choice("high",   "High",   naming: .stance("High-Foot"),
+                       addsMuscles: [.adductors]),
+                Choice("low",    "Low",    naming: .stance("Low-Foot"),
+                       addsMuscles: [.adductors]),
+                Choice("plie",   "Plié",   naming: .stance("Plié"),
+                       promotesMuscles: [.adductors]),
             ]),
             Axis(.laterality, [
                 Choice("bilateral", "Both"),
@@ -1269,25 +1282,6 @@ enum MovementCatalog {
         ]
     )
 
-    /// Also called the ballerina or sumo goblet squat: very wide, toes turned
-    /// well out, torso upright, the weight hanging between the legs. That
-    /// turnout is what moves the work to the inner thigh, so it's filed under
-    /// Adductors rather than as a wide-stance option on `squat`.
-    static let plieSquat = Movement(
-        id: "plie-squat",
-        name: "Plié Squat",
-        primary: .adductors,
-        secondary: [.quads, .glutes],
-        loading: .external,
-        axes: [
-            Axis(.equipment, [
-                Choice("dumbbell",   "Dumbbell"),
-                Choice("kettlebell", "Kettlebell", naming: .equip("Kettlebell")),
-                Choice("bodyweight", "Bodyweight",
-                       naming: .equip("Bodyweight"), loading: .bodyweight),
-            ]),
-        ]
-    )
 
     /// Kept apart from the Romanian deadlift on purpose. They're often conflated
     /// online, but on a gym floor they're distinct lifts — the RDL starts at the
@@ -1380,8 +1374,8 @@ enum MovementCatalog {
     static let goodMorning = Movement(
         id: "good-morning",
         name: "Good Morning",
-        primary: .hamstrings,
-        secondary: [.glutes, .lowerBack],
+        primary: .lowerBack,
+        secondary: [.hamstrings, .glutes],
         loading: .external,
         axes: [
             Axis(.equipment, [
@@ -1395,7 +1389,7 @@ enum MovementCatalog {
         id: "nordic-curl",
         name: "Nordic Curl",
         primary: .hamstrings,
-        secondary: [.glutes],
+        secondary: [.calves],
         loading: .bodyweight
     )
 
@@ -1403,7 +1397,7 @@ enum MovementCatalog {
         id: "glute-ham-raise",
         name: "Glute-Ham Raise",
         primary: .hamstrings,
-        secondary: [.glutes],
+        secondary: [.calves],
         loading: .bodyweight
     )
 

@@ -114,7 +114,7 @@ extension Exercise {
     /// behind it, rather than failing the whole history file.
     var asVariant: Variant {
         Variant(id: id, movementID: "", name: name, primary: muscleGroup,
-                secondary: [], loading: category.loadStyle, selections: [])
+                coPrimary: [], secondary: [], loading: category.loadStyle, selections: [])
     }
 }
 

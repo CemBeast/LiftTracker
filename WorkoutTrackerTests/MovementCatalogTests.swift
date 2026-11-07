@@ -192,11 +192,14 @@ struct CatalogAdditionTests {
         #expect(Set(ids).count == 3)
     }
 
-    @Test func pliéSquatTrainsAdductors() {
-        let plie = MovementCatalog.plieSquat
-        #expect(plie.primary == .adductors)
-        #expect(plie.defaultVariant.name == "Plié Squat")
-        #expect(plie.variant([.equipment: "bodyweight"]).loading == .bodyweight)
+    @Test func pliéIsAStanceThatMakesAdductorsAFullTarget() {
+        for movement in [MovementCatalog.squat, MovementCatalog.legPress] {
+            let plie = movement.variant([.stance: "plie"])
+            #expect(plie.primary == .quads, "\(movement.id) stays filed under quads")
+            #expect(plie.fullCredit == [.quads, .adductors])
+        }
+        #expect(MovementCatalog.squat.variant([.stance: "plie"]).name == "Plié Squat")
+        #expect(MovementCatalog.legPress.variant([.stance: "plie"]).name == "Plié Leg Press")
     }
 
     @Test func scapularPullUpIsOneFixedLift() {

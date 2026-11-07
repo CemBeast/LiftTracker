@@ -5,6 +5,7 @@
 //  Created by Cem Beyenal on 8/22/26.
 //
 
+import Foundation
 import Testing
 @testable import WorkoutTracker
 
@@ -125,13 +126,41 @@ struct VariantTests {
     }
 
     @Test func optionsContributeTheMusclesTheyRecruit() {
+        let squat = MovementCatalog.squat
+        #expect(squat.variant([.stance: "wide"]).secondary.contains(.adductors))
+        #expect(!squat.variant([.stance: "narrow"]).secondary.contains(.adductors))
+
+        let row = MovementCatalog.bentOverRow
+        #expect(row.defaultVariant.secondary.contains(.lowerBack))
+        #expect(!row.variant([.angle: "chest-supported"]).secondary.contains(.lowerBack))
+
+        // Anatomical order, so two variants never list the same set differently.
+        let wide = squat.variant([.stance: "wide"])
+        #expect(wide.secondary == MuscleGroup.allCases.filter(wide.secondary.contains))
+    }
+
+    @Test func anOptionCanMakeASecondMuscleAFullTarget() {
         let close = MovementCatalog.benchPress.variant([.equipment: "barbell", .width: "close"])
-        #expect(close.secondary.contains(.triceps))
+        #expect(close.fullCredit == [.chest, .triceps])
+        // Counted once, as a whole set — not again as a half.
+        #expect(!close.secondary.contains(.triceps))
 
         let chinUp = MovementCatalog.pullUp.variant([.grip: "supinated"])
-        #expect(chinUp.secondary.contains(.biceps))
-        // Anatomical order, so two variants never list the same set differently.
-        #expect(chinUp.secondary == MuscleGroup.allCases.filter(chinUp.secondary.contains))
+        #expect(chinUp.fullCredit == [.lats, .biceps])
+
+        #expect(MovementCatalog.benchPress.defaultVariant.coPrimary.isEmpty)
+    }
+
+    /// Entries logged before `coPrimary` existed have no such key on disk.
+    @Test func aVariantSavedBeforeFullCreditStillLoads() throws {
+        let saved = try JSONEncoder().encode(MovementCatalog.benchPress.defaultVariant)
+        var object = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+        object.removeValue(forKey: "coPrimary")
+        let old = try JSONSerialization.data(withJSONObject: object)
+
+        let variant = try JSONDecoder().decode(Variant.self, from: old)
+        #expect(variant.fullCredit == [.chest])
+        #expect(variant.secondary == MovementCatalog.benchPress.defaultVariant.secondary)
     }
 
     // Whole-catalog invariants — gates pointing backwards, no illegal variant

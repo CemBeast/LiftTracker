@@ -45,9 +45,10 @@ enum MuscleLoad: Int, Comparable, CaseIterable {
 
 extension Collection<ExerciseEntry> {
 
-    /// Hard sets per muscle group: a set counts 1 toward the exercise's primary
-    /// muscle and ½ toward each secondary, so four sets of bench is 4 chest
-    /// and 2 each of triceps and front delts.
+    /// Hard sets per muscle group: a set counts 1 toward each full-credit
+    /// muscle (the primary, plus any an option promotes) and ½ toward each
+    /// secondary, so four sets of bench is 4 chest and 2 each of triceps and
+    /// front delts — and four of close-grip bench is 4 chest and 4 triceps.
     ///
     /// Every logged set counts — there's no warm-up flag yet, so logging
     /// warm-ups inflates these.
@@ -56,8 +57,11 @@ extension Collection<ExerciseEntry> {
         for entry in self {
             let count = Double(entry.sets.count)
             guard count > 0 else { continue }
-            sets[entry.exercise.primary, default: 0] += count
-            for muscle in entry.exercise.secondary where muscle != entry.exercise.primary {
+            let full = entry.exercise.fullCredit
+            for muscle in Set(full) {
+                sets[muscle, default: 0] += count
+            }
+            for muscle in Set(entry.exercise.secondary) where !full.contains(muscle) {
                 sets[muscle, default: 0] += count / 2
             }
         }
