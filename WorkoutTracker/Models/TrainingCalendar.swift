@@ -122,7 +122,7 @@ extension Collection<Workout> {
 extension Collection<Workout> {
 
     /// Splits ranked by when you *first* trained them, oldest first — the index
-    /// each one hands to `BP.Color.trace`.
+    /// each one hands to `BP.Color.trace` and `BP.TraceFill.pattern`.
     ///
     /// First-logged rather than most-logged on purpose. Ranking by session
     /// count would re-colour your whole history every time the mix drifted:

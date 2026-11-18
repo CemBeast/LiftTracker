@@ -258,7 +258,7 @@ private struct DayCell: View {
         Button(action: tap) {
             ZStack {
                 if let split = day.split {
-                    palette.color(for: split)
+                    SplitFillView(fill: palette.fill(for: split))
                 } else {
                     BP.Color.well
                 }
@@ -269,7 +269,8 @@ private struct DayCell: View {
                 if day.workouts.count > 1 {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        palette.color(for: day.workouts[1].split).frame(height: 4)
+                        SplitFillView(fill: palette.fill(for: day.workouts[1].split))
+                            .frame(height: 4)
                     }
                 }
 
@@ -287,6 +288,7 @@ private struct DayCell: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.horizontal, 1)
+                .traceKnockout(day.split.map { palette.fill(for: $0) })
             }
             .aspectRatio(1, contentMode: .fit)
             .overlay(
@@ -356,13 +358,7 @@ private struct DayPanel: View {
                 // Every split trained that day, each with its own swatch — the
                 // same swatch as the Split Mix rows, so it needs no legend.
                 ForEach(day.workouts) { workout in
-                    Text(palette.token(for: workout.split))
-                        .font(BP.Font.micro)
-                        .foregroundStyle(palette.onTrace)
-                        .padding(.horizontal, BP.Space.xs)
-                        .padding(.vertical, 2)
-                        .background(palette.color(for: workout.split))
-                        .fixedSize()
+                    SplitSwatch(split: workout.split, palette: palette)
                 }
             }
 

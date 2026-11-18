@@ -63,8 +63,11 @@ near-square corners. It is deliberately not a stock-iOS look.
    the swap reaches it; `BP.Color.cyan` is only for the first trace, which
    must stay cyan because it's data.
    Besides recovery, the **only** other hues are `BP.Color.traces` — five categorical fills
-   (cyan, amber, violet, lime, magenta) plus `traceOther` for the sixth
-   category onward. A trace may fill a chart segment, a calendar cell, or a
+   (cyan, amber, violet, lime, magenta) plus `traceOther` for unranked
+   placeholders. Past five categories the hues repeat with a texture
+   (`BP.TraceFill`: solid → hatch → crosshatch → dots), so 20 splits get
+   distinct fills without a new hue. Draw split fills with `SplitFillView` /
+   `palette.fill(for:)`, not a flat `color(for:)`. A trace may fill a chart segment, a calendar cell, or a
    swatch. It must **never** touch a border, button, header, hairline, or icon.
    That role split is what keeps the theme intact; breaking it turns the app
    into a color-by-numbers.

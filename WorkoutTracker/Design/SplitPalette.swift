@@ -17,8 +17,8 @@ import SwiftUI
 ///
 /// The colour is never load-bearing on its own: `token` rides along on every
 /// mark, so the whole thing still works in greyscale or for a colour-blind
-/// reader. That's also why five hues is enough — the sixth split onward is
-/// `traceOther`, told apart by its letters.
+/// reader. Five hues, each in four textures (`BP.TraceFill`), give twenty
+/// distinct fills before one repeats.
 struct SplitPalette {
 
     private let seniority: [String: Int]
@@ -29,10 +29,20 @@ struct SplitPalette {
         tokens = history.splitTokens
     }
 
-    func color(for split: Split) -> Color {
+    /// The split's full mark: hue plus texture. Fill shapes with this.
+    func fill(for split: Split) -> SplitFill {
         // A split with no history can't have a rank; it also can't be on a
         // chart, so this only catches previews and empty states.
-        BP.Color.trace(seniority[split.id] ?? .max)
+        guard let rank = seniority[split.id] else {
+            return SplitFill(hue: BP.Color.traceOther, pattern: .solid)
+        }
+        return SplitFill(hue: BP.Color.trace(rank), pattern: BP.TraceFill.pattern(rank))
+    }
+
+    /// Hue only, for the rare mark too thin to carry texture. Two splits five
+    /// apart share it, so anything using this needs the name or token beside it.
+    func color(for split: Split) -> Color {
+        fill(for: split).hue
     }
 
     /// `PUS` · `CB` — falls back to the split's own initials if it somehow
@@ -44,6 +54,104 @@ struct SplitPalette {
     /// Legible text to print *on top of* a trace fill. The traces are all light
     /// tints, so this is always the dark ground.
     var onTrace: Color { BP.Color.base }
+}
+
+// MARK: - Fill
+
+struct SplitFill: Equatable {
+    let hue: Color
+    let pattern: BP.TraceFill
+}
+
+/// A rectangle of a split's fill: the hue, then its texture in the ground's
+/// colour on top. Drawn with `Canvas` so a calendar's worth of cells is one
+/// cheap draw each rather than dozens of stroked shapes.
+struct SplitFillView: View {
+    let fill: SplitFill
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(fill.hue))
+
+            let pitch = BP.TraceFill.pitch
+            let ink = GraphicsContext.Shading.color(BP.TraceFill.ink)
+
+            switch fill.pattern {
+            case .solid:
+                break
+
+            case .hatch, .crosshatch:
+                // 45° lines; starting a full height to the left so the
+                // bottom-left corner is covered too.
+                var lines = Path()
+                var x = -size.height
+                while x < size.width {
+                    lines.move(to: CGPoint(x: x, y: size.height))
+                    lines.addLine(to: CGPoint(x: x + size.height, y: 0))
+                    if fill.pattern == .crosshatch {
+                        lines.move(to: CGPoint(x: x, y: 0))
+                        lines.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                    }
+                    x += pitch
+                }
+                context.stroke(lines, with: ink, lineWidth: BP.TraceFill.line)
+
+            case .dots:
+                let d = BP.TraceFill.dot
+                var dots = Path()
+                for y in stride(from: pitch / 2, to: size.height, by: pitch) {
+                    for x in stride(from: pitch / 2, to: size.width, by: pitch) {
+                        dots.addEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
+                    }
+                }
+                context.fill(dots, with: ink)
+            }
+        }
+    }
+}
+
+extension View {
+    /// A solid patch of the fill's hue behind text sitting on a textured fill,
+    /// so hatch lines frame the label instead of striking through it. Solid
+    /// fills (and nil) need nothing.
+    func traceKnockout(_ fill: SplitFill?) -> some View {
+        padding(fill.map { $0.pattern == .solid } == false ? BP.Space.xs / 2 : 0)
+            .background {
+                if let fill, fill.pattern != .solid { fill.hue }
+            }
+    }
+}
+
+// MARK: - Swatch
+
+/// A split's chip: its trace colour with its token printed on it. Wherever a
+/// split is named next to coloured data, this is what says which colour is
+/// which — Split Mix rows, the calendar's day heading, Recent rows.
+///
+/// The token rides along so the chip still reads in greyscale.
+struct SplitSwatch: View {
+    let split: Split
+    let palette: SplitPalette
+
+    var body: some View {
+        let fill = palette.fill(for: split)
+
+        // Too small to print the token over a texture, so a textured fill
+        // gets a tab of it beside a solid plate that holds the letters.
+        HStack(spacing: 0) {
+            if fill.pattern != .solid {
+                SplitFillView(fill: fill)
+                    .frame(width: BP.TraceFill.tab)
+            }
+            Text(palette.token(for: split))
+                .font(BP.Font.micro)
+                .foregroundStyle(palette.onTrace)
+                .padding(.horizontal, BP.Space.xs)
+                .padding(.vertical, 2)
+                .background(fill.hue)
+        }
+        .fixedSize()
+    }
 }
 
 // MARK: - Scale bar
@@ -76,8 +184,7 @@ struct SplitScaleBar: View {
                 ForEach(shares) { share in
                     let width = segmentWidth(share, total: total)
 
-                    Rectangle()
-                        .fill(palette.color(for: share.split))
+                    SplitFillView(fill: palette.fill(for: share.split))
                         .frame(width: width)
                         .overlay {
                             // 26pt is about where three monospaced caption2

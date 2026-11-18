@@ -57,13 +57,18 @@ struct RecentWorkoutsView: View {
     }
 
     private var list: some View {
-        ScrollView {
+        // Built once per render from the full history, not per row — and from
+        // `workouts`, not `recentWorkouts`, so colours are ranked exactly as the
+        // calendar ranks them and the two screens always agree.
+        let palette = SplitPalette(vm.workouts)
+
+        return ScrollView {
             LazyVStack(spacing: BP.Space.md) {
                 ForEach(vm.recentWorkouts) { workout in
                     NavigationLink {
                         WorkoutDetailView(workout: workout)
                     } label: {
-                        row(for: workout)
+                        row(for: workout, palette: palette)
                     }
                     .buttonStyle(.plain)
                 }
@@ -73,9 +78,11 @@ struct RecentWorkoutsView: View {
         }
     }
 
-    private func row(for workout: Workout) -> some View {
+    private func row(for workout: Workout, palette: SplitPalette) -> some View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
+                SplitSwatch(split: workout.split, palette: palette)
+
                 Text(workout.split.name)
                     .font(BP.Font.heading)
                     .textCase(.uppercase)

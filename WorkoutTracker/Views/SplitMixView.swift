@@ -70,13 +70,7 @@ struct SplitMixView: View {
         HStack(spacing: BP.Space.md) {
             // The swatch carries the token as well as the colour, so this row
             // is the legend for both the bar above and the calendar's cells.
-            Text(palette.token(for: share.split))
-                .font(BP.Font.micro)
-                .foregroundStyle(palette.onTrace)
-                .padding(.horizontal, BP.Space.xs)
-                .padding(.vertical, 2)
-                .background(palette.color(for: share.split))
-                .fixedSize()
+            SplitSwatch(split: share.split, palette: palette)
 
             Text(share.split.name)
                 .font(BP.Font.body)

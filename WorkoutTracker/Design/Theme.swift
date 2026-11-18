@@ -103,17 +103,18 @@ enum BP {
             SwiftUI.Color(red: 0.867, green: 0.494, blue: 0.725),      // #DD7EB9 magenta
         ]
 
-        /// Everything past the fifth category. A blueprint-pencil blue-grey, so
-        /// the overflow reads as "unclassified" rather than as a sixth colour
-        /// competing with the five that mean something.
+        /// A category with no rank at all — previews and empty states. A
+        /// blueprint-pencil blue-grey, so it reads as "unclassified". Ranked
+        /// categories never fall through to it; see `BP.TraceFill`.
         static let traceOther = SwiftUI.Color(red: 0.561, green: 0.663, blue: 0.788) // #8FA9C9
 
-        /// The fill for category `index`, saturating into `traceOther`.
+        /// The hue for category `index`. Cycles: the sixth category is cyan
+        /// again, told apart from the first by its texture (`BP.TraceFill`).
         ///
         /// Never the *only* thing distinguishing two marks — every caller also
         /// stamps the split's token, so a colour-blind reader loses nothing.
         static func trace(_ index: Int) -> SwiftUI.Color {
-            traces.indices.contains(index) ? traces[index] : traceOther
+            traces[index % traces.count]
         }
 
         // MARK: Recovery
@@ -149,6 +150,35 @@ enum BP {
     // These are built from *relative* text styles (.title2, .subheadline, …)
     // rather than fixed point sizes, so they scale with the user's Dynamic Type
     // setting. That's what keeps the layout honest on an SE at large text.
+
+    /// Texture laid over a trace fill, so categories outlast the five hues.
+    ///
+    /// Hue alone tops out at five on this ground (see `Color.traces`), and a
+    /// sixth hue would sit next to one of them. Texture is a second channel
+    /// that adds no colour at all: categories 1–5 are solid, 6–10 hatched,
+    /// 11–15 cross-hatched, 16–20 dotted, and only then does a fill repeat —
+    /// with the token still telling the two apart. Hatching is drafting
+    /// vocabulary, so it belongs on a blueprint more than a new colour would.
+    enum TraceFill: CaseIterable {
+        case solid, hatch, crosshatch, dots
+
+        /// The texture for category `index`.
+        static func pattern(_ index: Int) -> TraceFill {
+            allCases[(index / Color.traces.count) % allCases.count]
+        }
+
+        /// Horizontal distance between hatch lines and between dots. Diagonal
+        /// lines at this pitch sit ~4pt apart — dense enough to read as
+        /// texture on a 20pt chip, open enough to leave a token legible.
+        static let pitch: CGFloat = 6
+        static let line: CGFloat = 1
+        static let dot: CGFloat = 1.8
+        /// Width of the textured tab on a split chip — two pitches, enough to
+        /// tell hatch from crosshatch from dots.
+        static let tab: CGFloat = 12
+        /// Pattern strokes are the ground showing through, not a new colour.
+        static let ink = Color.base.opacity(0.45)
+    }
 
     enum Font {
         /// Screen titles.
