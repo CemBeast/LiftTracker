@@ -27,6 +27,8 @@ struct LiftProgressChart: View {
     /// `position` once it has stopped moving. The scale and the readout follow
     /// this, so the line re-fits once per page instead of wobbling mid-swipe.
     @State private var settled: Date
+    /// Where the drag was when your finger lifted — see `DayLock`.
+    @State private var release = ReleasePoint()
 
     init(progress: LiftProgress) {
         self.progress = progress
@@ -39,7 +41,7 @@ struct LiftProgressChart: View {
 
     var body: some View {
         let points = progress.points(for: range)
-        let window = range.interval(from: range.nearestStart(to: settled))
+        let window = range.interval(from: settled)
         let visible = points.filter { window.contains($0.date) }
         let scale = ValueScale(values: Self.framing(points, in: window).map(\.top), metric: metric)
         let bands = Bands(line: scale.domain, tallest: points.map(\.sets).max() ?? 1)
@@ -56,11 +58,12 @@ struct LiftProgressChart: View {
         // Keep the end of the window where it was: zooming out from November
         // shows June–November, not November–April.
         .onChange(of: range) { old, new in
-            let end = old.interval(from: old.nearestStart(to: position)).end
+            let end = old.interval(from: Calendar.current.startOfDay(for: position)).end
             let start = Calendar.current.date(byAdding: .month, value: -new.months, to: end)!
             position = clamp(start, range: new, points: progress.points(for: new))
             settled = position
         }
+        .onChange(of: position) { _, new in release.date = new }
         // A debounce: each move cancels the last wait, so this only lands once
         // the chart has been still for a moment.
         .task(id: position) {
@@ -75,7 +78,7 @@ struct LiftProgressChart: View {
     /// `[<]  NOV 2026  [>]`. Follows the drag live, so the name changes as a
     /// month boundary passes under your finger rather than after you let go.
     private func navigator(_ points: [ProgressPoint]) -> some View {
-        let start = range.nearestStart(to: position)
+        let start = position
         let earliest = range.earliestStart(first: points.first?.date)
         let latest = range.latestStart()
 
@@ -106,10 +109,10 @@ struct LiftProgressChart: View {
         .accessibilityLabel(label)
     }
 
-    /// A whole window per tap. Swiping is for browsing; the arrows are for
-    /// jumping, and a six-month page that only moved one month would feel stuck.
+    /// A whole window per tap, from wherever the swipe left it — mid-month
+    /// stays mid-month. Swiping is for browsing; the arrows are for jumping.
     private func page(_ direction: Int, _ points: [ProgressPoint]) {
-        let start = range.nearestStart(to: position)
+        let start = Calendar.current.startOfDay(for: position)
         let next = Calendar.current.date(byAdding: .month, value: direction * range.months, to: start)!
         withAnimation(.snappy(duration: 0.3)) {
             position = clamp(next, range: range, points: points)
@@ -121,11 +124,16 @@ struct LiftProgressChart: View {
         return min(max(start, earliest), range.latestStart())
     }
 
-    /// `NOV 2026` · `JUN – NOV 2026` · `OCT 2026 – MAR 2027`
+    /// `NOV 2026` · `SEP – OCT 2026` · `JUN – NOV 2026` · `DEC 2026 – JAN 2027`
+    ///
+    /// Names the first and last month the window touches, so a 1M window
+    /// parked on the 15th reads as the two months it straddles.
     private func windowTitle(_ window: DateInterval) -> String {
         let last = window.end.addingTimeInterval(-1)
         let monthYear = Date.FormatStyle.dateTime.month(.abbreviated).year()
-        guard range != .month else { return window.start.formatted(monthYear) }
+        if Calendar.current.isDate(window.start, equalTo: last, toGranularity: .month) {
+            return window.start.formatted(monthYear)
+        }
 
         let sameYear = Calendar.current.isDate(window.start, equalTo: last, toGranularity: .year)
         let first = sameYear
@@ -212,13 +220,24 @@ struct LiftProgressChart: View {
         .chartScrollableAxes(.horizontal)
         .chartXVisibleDomain(length: range.visibleLength)
         .chartScrollPosition(x: $position)
-        .chartScrollTargetBehavior(.valueAligned(matching: DateComponents(day: 1)))
+        .chartScrollTargetBehavior(DayLock(release: release))
         .chartXAxis { xAxis }
         .chartYScale(domain: bands.domain)
+        // Labels in their own gutter on the right, outside the plot, so the
+        // line never runs underneath them. Swift Charts pins this gutter while
+        // the plot scrolls. Only the line band's ticks — the blocks are counted.
         .chartYAxis {
-            AxisMarks(values: scale.ticks) { _ in
+            AxisMarks(position: .trailing, values: scale.ticks) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
                     .foregroundStyle(BP.Color.hairlineFaint)
+                AxisValueLabel {
+                    if let tick = value.as(Double.self) {
+                        Text(metric.format(tick))
+                            .font(BP.Font.micro)
+                            .foregroundStyle(BP.Color.textTertiary)
+                            .lineLimit(1)
+                    }
+                }
             }
         }
         .chartOverlay { proxy in
@@ -280,8 +299,8 @@ struct LiftProgressChart: View {
 
     // MARK: - Overlay
 
-    /// Everything that stays put while the marks scroll underneath: the scale
-    /// labels, the blocks' caption and the empty-window notice.
+    /// Everything that stays put while the marks scroll underneath: the
+    /// blocks' caption and the empty-window notice.
     ///
     /// Each label hangs off a zero-size frame at its anchor point, aligned
     /// bottom-leading, so the text grows up and right from there whatever size
@@ -291,16 +310,7 @@ struct LiftProgressChart: View {
     private func overlay(proxy: ChartProxy, plot: CGRect, scale: ValueScale, bands: Bands,
                          visible: [ProgressPoint]) -> some View {
         ZStack {
-            // Not the top tick: its label would sit above the plot, on the readout.
-            ForEach(scale.ticks.dropLast(), id: \.self) { tick in
-                // `position(forY:)` is measured from the plot's top, not the chart's.
-                if let y = proxy.position(forY: tick) {
-                    caption(Text(metric.format(tick)), at: plot.minY + y)
-                        .font(BP.Font.micro)
-                        .foregroundStyle(BP.Color.textTertiary)
-                }
-            }
-
+            // `position(forY:)` is measured from the plot's top, not the chart's.
             if let y = proxy.position(forY: bands.barTop) {
                 let sets = visible.map(\.sets).reduce(0, +)
                 caption(Text("Sets · \(sets)"), at: plot.minY + y - BP.Space.xs)
@@ -339,6 +349,38 @@ struct LiftProgressChart: View {
         else { return points }
 
         return Array(points[max(first - 1, 0)...min(last + 1, points.count - 1)])
+    }
+}
+
+// MARK: - Day lock
+
+/// The last scroll position the drag reported. A class so `DayLock` (a value
+/// handed to Swift Charts once) reads the live value, and so writing it on
+/// every scroll frame doesn't re-render the chart.
+private final class ReleasePoint {
+    var date: Date = .distantPast
+}
+
+/// Comes to rest on the day under your finger when it lifts — no glide.
+///
+/// Swift Charts calls this the moment you let go, with `target` already thrown
+/// forward by the swipe's momentum. Throwing that away and aiming at the day
+/// the drag was on instead is what kills the drift: the chart eases a few
+/// points onto the nearest midnight and stops.
+private struct DayLock: ChartScrollTargetBehavior {
+    let release: ReleasePoint
+
+    func updateTarget(_ target: inout ScrollTarget, context: ChartScrollTargetBehaviorContext) {
+        guard release.date != .distantPast else { return }
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: release.date)
+        let next = calendar.date(byAdding: .day, value: 1, to: day)!
+        let nearest = release.date.timeIntervalSince(day) < next.timeIntervalSince(release.date)
+            ? day : next
+
+        guard let x = context.chartProxy.position(forX: nearest) else { return }
+        let furthest = max(context.contentSize.width - context.containerSize.width, 0)
+        target.rect.origin.x = min(max(x, 0), furthest)
     }
 }
 
