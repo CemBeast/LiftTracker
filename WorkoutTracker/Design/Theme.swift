@@ -173,9 +173,6 @@ enum BP {
         static let pitch: CGFloat = 6
         static let line: CGFloat = 1
         static let dot: CGFloat = 1.8
-        /// Width of the textured tab on a split chip — two pitches, enough to
-        /// tell hatch from crosshatch from dots.
-        static let tab: CGFloat = 12
         /// Pattern strokes are the ground showing through, not a new colour.
         static let ink = Color.base.opacity(0.45)
     }

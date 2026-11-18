@@ -51,6 +51,10 @@ struct SplitPalette {
         tokens[split.id] ?? String(split.name.prefix(2)).uppercased()
     }
 
+    /// The longest a token gets — `splitTokens` grows prefixes to three
+    /// characters and stops there.
+    static let tokenWidth = 3
+
     /// Legible text to print *on top of* a trace fill. The traces are all light
     /// tints, so this is always the dark ground.
     var onTrace: Color { BP.Color.base }
@@ -135,21 +139,31 @@ struct SplitSwatch: View {
 
     var body: some View {
         let fill = palette.fill(for: split)
-
-        // Too small to print the token over a texture, so a textured fill
-        // gets a tab of it beside a solid plate that holds the letters.
-        HStack(spacing: 0) {
-            if fill.pattern != .solid {
-                SplitFillView(fill: fill)
-                    .frame(width: BP.TraceFill.tab)
-            }
+        // Built like a calendar day: the fill runs the whole chip and the
+        // token sits centred on a solid patch of the hue (`traceKnockout`), so
+        // the texture frames the letters instead of striking through them.
+        // Solid fills skip the patch and look exactly as they always did.
+        //
+        // Width comes from the widest possible token rather than a point
+        // width, so the chip still grows with Dynamic Type. Monospaced, so
+        // three of any character is the width of every three-letter token —
+        // every chip is one width and the names beside them form a column.
+        ZStack {
+            // Inset by what the knockout adds, so a textured chip (patch) and a
+            // solid one (no patch) come out the same size.
+            Text(String(repeating: "M", count: SplitPalette.tokenWidth))
+                .padding(BP.Space.xs / 2)
+                .hidden()
             Text(palette.token(for: split))
-                .font(BP.Font.micro)
-                .foregroundStyle(palette.onTrace)
-                .padding(.horizontal, BP.Space.xs)
-                .padding(.vertical, 2)
-                .background(fill.hue)
+                .traceKnockout(fill)
         }
+        .font(BP.Font.micro)
+        .foregroundStyle(palette.onTrace)
+        // Wider than the knockout's own inset, so a band of texture shows
+        // either side of the patch.
+        .padding(.horizontal, BP.Space.sm)
+        .padding(.vertical, 2)
+        .background { SplitFillView(fill: fill) }
         .fixedSize()
     }
 }
