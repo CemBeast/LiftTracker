@@ -645,6 +645,13 @@ extension Collection<Workout> {
         }
         .recencyRanked
     }
+
+    /// One exact variant's sessions, for jumping straight to its history from
+    /// a logged entry. Goes through the same fold as the index so the two
+    /// routes can't disagree about what counts as a session.
+    func loggedVariant(id: String) -> LoggedVariant? {
+        loggedExercises.lazy.flatMap(\.variants).first { $0.id == id }
+    }
 }
 
 /// Newest first, name breaking ties — otherwise two lifts trained in the same

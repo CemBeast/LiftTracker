@@ -259,7 +259,15 @@ struct WorkoutDetailView: View {
                         }
                     }
                 }
-            )
+            ) {
+                // Read-back only: this panel isn't used while editing, so the
+                // link never points at a draft that hasn't been saved yet.
+                if !entry.sets.isEmpty {
+                    ExerciseHistoryLink(variantID: entry.exercise.id,
+                                        title: entry.exercise.name,
+                                        workoutID: saved.id)
+                }
+            }
 
             if isExpanded {
                 BPRule(faint: true)

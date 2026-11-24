@@ -336,7 +336,7 @@ private struct DayPanel: View {
 
                 ForEach(day.workouts) { workout in
                     ForEach(workout.entries) { entry in
-                        exercise(entry)
+                        exercise(entry, in: workout)
                     }
                 }
             }
@@ -388,7 +388,7 @@ private struct DayPanel: View {
 
     /// Same component and same collapse behaviour as `WorkoutDetailView` — an
     /// exercise and its sets read the same way wherever you meet them.
-    private func exercise(_ entry: ExerciseEntry) -> some View {
+    private func exercise(_ entry: ExerciseEntry, in workout: Workout) -> some View {
         let isExpanded = expanded.contains(entry.id)
 
         return VStack(alignment: .leading, spacing: BP.Space.sm) {
@@ -399,7 +399,15 @@ private struct DayPanel: View {
                 withAnimation(.snappy(duration: 0.2)) {
                     if isExpanded { expanded.remove(entry.id) } else { expanded.insert(entry.id) }
                 }
-            })
+            }) {
+                // An entry with no sets isn't in the history fold, so there'd
+                // be nothing on the other side of the link.
+                if !entry.sets.isEmpty {
+                    ExerciseHistoryLink(variantID: entry.exercise.id,
+                                        title: entry.exercise.name,
+                                        workoutID: workout.id)
+                }
+            }
 
             if isExpanded {
                 BPRule(faint: true)

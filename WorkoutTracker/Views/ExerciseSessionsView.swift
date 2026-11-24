@@ -27,7 +27,15 @@ struct ExerciseSessionsView: View {
 
     /// Starts fully collapsed, matching `WorkoutDetailView`: the list of dates
     /// is the thing you scan first, then you open the one you're curious about.
-    @State private var expanded: Set<UUID> = []
+    /// The exception: arriving via `[↗]` from a past workout opens that
+    /// workout's session, so you land on the day you came from.
+    @State private var expanded: Set<UUID>
+
+    init(title: String, sessions: [LoggedSession], focus: UUID? = nil) {
+        self.title = title
+        self.sessions = sessions
+        _expanded = State(initialValue: focus.map { [$0] } ?? [])
+    }
 
     var body: some View {
         ScrollView {
