@@ -65,7 +65,7 @@ git commit -m "feat: Advanced Metrics placeholder tile; rep records spec and pla
     (0, "TODAY"), (1, "1D"), (6, "6D"),
     (7, "1W"), (10, "1W"), (11, "2W"), (29, "4W"),
     (30, "1MO"), (45, "1MO"), (46, "2MO"), (334, "11MO"),
-    (350, "1Y"), (365, "1Y"), (730, "2Y"),
+    (350, "11MO"), (351, "1Y"), (365, "1Y"), (730, "2Y"),
 ])
 func roundsToOneUnit(daysAgo: Int, expected: String) {
     #expect(ago(daysAgo).bpAge(now: now, calendar: calendar) == expected)
