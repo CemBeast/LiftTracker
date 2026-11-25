@@ -97,6 +97,24 @@ struct VolumeRankingTests {
         #expect([Workout]().availableVolumeMetrics == [])
     }
 
+    /// The screen folds history once and reads every tab from the result, so
+    /// that single pass has to agree with ranking each tab on its own.
+    @Test func oneFoldMatchesEachTabRankedAlone() {
+        let history = [workout([
+            (MovementCatalog.benchPress, [.weighted(weight: 100, reps: 5)]),
+            (MovementCatalog.pullUp, [.bodyweight(reps: 8, added: 45), .bodyweight(reps: 10, added: -40)]),
+            (MovementCatalog.plank, [.timed(seconds: 60)]),
+        ])]
+
+        let all = history.volumeRankings
+        #expect(Set(all.keys) == Set(VolumeMetric.allCases))
+        for metric in VolumeMetric.allCases {
+            let alone = history.volumeRanking(by: metric)
+            #expect(all[metric]?.map(\.id) == alone.map(\.id))
+            #expect(all[metric]?.map(\.value) == alone.map(\.value))
+        }
+    }
+
     @Test func holdTimeFormatting() {
         #expect((270.0).holdTimeText == "4:30")
         #expect((3599.0).holdTimeText == "59:59")

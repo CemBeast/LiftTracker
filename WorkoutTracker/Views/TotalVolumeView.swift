@@ -19,19 +19,23 @@ struct TotalVolumeView: View {
     @State private var metric: VolumeMetric = .sets
 
     var body: some View {
-        ScrollView {
+        // Folded once here and handed down: ranking a tab walks every set ever
+        // logged, so computed properties read per row would redo it constantly.
+        let board = Board(rankings: vm.workouts.volumeRankings, chosen: metric)
+
+        return ScrollView {
             VStack(spacing: BP.Space.lg) {
-                if ranks.isEmpty {
+                if board.ranks.isEmpty {
                     emptyState
                 } else {
-                    if available.count > 1 {
+                    if board.available.count > 1 {
                         // Bound to `shown`, not `metric`: after a fallback the
                         // highlight has to sit on the tab actually drawn.
-                        BPSegmented(options: available.map { ($0, $0.title) },
-                                    selection: Binding(get: { shown },
+                        BPSegmented(options: board.available.map { ($0, $0.title) },
+                                    selection: Binding(get: { board.shown },
                                                        set: { metric = $0 }))
                     }
-                    ranking
+                    ranking(board)
                 }
             }
             .padding(.horizontal, BP.Space.lg)
@@ -40,26 +44,26 @@ struct TotalVolumeView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: "Total Volume", subtitle: subtitle, onBack: { dismiss() })
+            BPHeader(title: "Total Volume", subtitle: subtitle(board), onBack: { dismiss() })
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var subtitle: String {
-        guard !ranks.isEmpty else { return "Nothing logged yet" }
-        let total = ranks.reduce(0) { $0 + $1.value }
-        return "\(vm.workouts.count) sessions · \(shown.totalText(total))"
+    private func subtitle(_ board: Board) -> String {
+        guard !board.ranks.isEmpty else { return "Nothing logged yet" }
+        let total = board.ranks.reduce(0) { $0 + $1.value }
+        return "\(vm.workouts.count) sessions · \(board.shown.totalText(total))"
     }
 
     // MARK: - Ranking
 
-    private var ranking: some View {
-        ExerciseIndexPanel(items: Array(ranks.enumerated()).map(RankedRow.init)) { row in
+    private func ranking(_ board: Board) -> some View {
+        ExerciseIndexPanel(items: Array(board.ranks.enumerated()).map(RankedRow.init)) { row in
             NavigationLink {
                 LoggedExerciseDestination(exercise: row.rank.exercise)
             } label: {
-                self.row(row.rank, place: row.place)
+                self.row(row.rank, place: row.place, metric: board.shown)
             }
             .buttonStyle(.plain)
         }
@@ -68,7 +72,7 @@ struct TotalVolumeView: View {
     /// Two lines so both numbers right-align in their own column without a
     /// fixed-width frame: the value sits at the end of the name line, the
     /// share at the end of the bar line.
-    private func row(_ rank: VolumeRank, place: Int) -> some View {
+    private func row(_ rank: VolumeRank, place: Int, metric shown: VolumeMetric) -> some View {
         VStack(alignment: .leading, spacing: BP.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
                 Text(String(format: "%02d", place))
@@ -141,15 +145,21 @@ struct TotalVolumeView: View {
 
     // MARK: - Data
 
-    private var available: [VolumeMetric] { vm.workouts.availableVolumeMetrics }
+    /// One render's worth of data, worked out once from a single fold.
+    private struct Board {
+        /// Tabs with something in them; TIME stays hidden until a hold exists.
+        let available: [VolumeMetric]
+        /// The tab actually drawn. If the chosen one has emptied out (its only
+        /// workout was deleted), fall back to SETS rather than a blank list.
+        let shown: VolumeMetric
+        let ranks: [VolumeRank]
 
-    /// The tab actually drawn. If the chosen one has emptied out (its only
-    /// workout was deleted), fall back to SETS rather than show a blank list.
-    private var shown: VolumeMetric {
-        available.contains(metric) ? metric : .sets
+        init(rankings: [VolumeMetric: [VolumeRank]], chosen: VolumeMetric) {
+            available = VolumeMetric.allCases.filter { !(rankings[$0] ?? []).isEmpty }
+            shown = available.contains(chosen) ? chosen : .sets
+            ranks = rankings[shown] ?? []
+        }
     }
-
-    private var ranks: [VolumeRank] { vm.workouts.volumeRanking(by: shown) }
 
     /// `ExerciseIndexPanel` wants `Identifiable` items; this carries the
     /// 1-based place along with the rank.

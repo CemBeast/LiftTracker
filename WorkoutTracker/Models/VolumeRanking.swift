@@ -86,11 +86,23 @@ extension Collection<Workout> {
     /// Movements with something to count in `metric`, biggest first. A tab
     /// never lists zero rows: planks aren't in REPS, plain pull-ups aren't in LB.
     func volumeRanking(by metric: VolumeMetric) -> [VolumeRank] {
-        let scored = loggedExercises
-            .map { exercise -> (LoggedExercise, Double, [WorkoutSet]) in
-                let sets = exercise.allSets
-                return (exercise, metric.value(of: sets), sets)
-            }
+        Self.rank(loggedExercises.map { ($0, $0.allSets) }, by: metric)
+    }
+
+    /// Every tab from one fold of history. `loggedExercises` walks every set
+    /// you've logged, so the screen calls this once per render instead of
+    /// ranking tab by tab (which re-folded history dozens of times a render).
+    var volumeRankings: [VolumeMetric: [VolumeRank]] {
+        let exercises = loggedExercises.map { ($0, $0.allSets) }
+        return Dictionary(uniqueKeysWithValues: VolumeMetric.allCases.map {
+            ($0, Self.rank(exercises, by: $0))
+        })
+    }
+
+    private static func rank(_ exercises: [(LoggedExercise, [WorkoutSet])],
+                             by metric: VolumeMetric) -> [VolumeRank] {
+        let scored = exercises
+            .map { exercise, sets in (exercise, metric.value(of: sets), sets) }
             .filter { $0.1 > 0 }
             // Name breaks ties so equal rows don't reshuffle between launches.
             .sorted { ($0.1, $1.0.name) > ($1.1, $0.0.name) }
