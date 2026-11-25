@@ -47,6 +47,18 @@ struct ExerciseSessionsView: View {
         ScrollViewReader { scroller in
             ScrollView {
                 LazyVStack(spacing: BP.Space.md) {
+                    if let records = RepRecords(sessions: sessions) {
+                        NavigationLink {
+                            RepRecordsView(title: title, records: records)
+                        } label: {
+                            Text(records.title.uppercased())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bp)
+                    }
+
                     if let modes = LiftProgress.Modes(sessions: sessions) {
                         LiftProgressChart(modes: modes, selected: selected) { id in
                             select(id, scroller: scroller)
