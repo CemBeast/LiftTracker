@@ -105,8 +105,7 @@ struct LiftProgress {
     /// mode and asking for one gives `nil`.
     init?(sessions logged: [LoggedSession], mode: LoadMode? = nil) {
         let performed = logged.flatMap(\.sets).map(\.kind).filter(\.wasPerformed)
-        let counts = Dictionary(grouping: performed, by: \.loadStyle).mapValues(\.count)
-        guard let style = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+        guard let style = performed.dominantLoadStyle else { return nil }
         if mode != nil && style == .external { return nil }
 
         unit = switch style {
