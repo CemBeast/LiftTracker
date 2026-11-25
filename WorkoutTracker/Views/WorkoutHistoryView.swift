@@ -174,10 +174,24 @@ struct WorkoutHistoryView: View {
             }
 
         // Placeholder until its screen exists. No action yet, so it renders as
-        // a plain card without the "opens something" corner marks.
+        // a plain card without the "opens something" corner marks. The lines
+        // under the icon are the insights queued for it — a visible to-do.
         case .advancedMetrics:
             HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
-                glyph("plus.forwardslash.minus")
+                VStack(spacing: BP.Space.sm) {
+                    glyph("plus.forwardslash.minus")
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(["Neglected muscles", "Weekly sets / muscle"], id: \.self) { line in
+                            Text(line.uppercased())
+                                .font(BP.Font.micro)
+                                .foregroundStyle(BP.Color.textTertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
