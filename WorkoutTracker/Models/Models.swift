@@ -48,6 +48,7 @@ enum HistoryTileKind: String, CaseIterable, Codable, Identifiable {
     case splitMix
     case totalVolume
     case byExercise
+    case advancedMetrics
 
     var id: String { rawValue }
 
@@ -59,6 +60,7 @@ enum HistoryTileKind: String, CaseIterable, Codable, Identifiable {
         case .splitMix:    "Split Mix"
         case .totalVolume: "Total Volume"
         case .byExercise:  "By Exercise"
+        case .advancedMetrics: "Advanced Metrics"
         }
     }
 }

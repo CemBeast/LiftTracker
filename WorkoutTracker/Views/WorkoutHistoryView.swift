@@ -172,6 +172,13 @@ struct WorkoutHistoryView: View {
                         action: tap({ path.append(.byExercise) })) {
                 glyph("chart.bar.xaxis")
             }
+
+        // Placeholder until its screen exists. No action yet, so it renders as
+        // a plain card without the "opens something" corner marks.
+        case .advancedMetrics:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+                glyph("plus.forwardslash.minus")
+            }
         }
     }
 
