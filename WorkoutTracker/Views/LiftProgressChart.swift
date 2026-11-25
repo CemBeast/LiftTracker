@@ -19,9 +19,19 @@ import Charts
 /// never compared against each other.
 struct LiftProgressChart: View {
 
-    let progress: LiftProgress
+    let modes: LiftProgress.Modes
+    /// The session whose point is lit. Owned by the sessions screen, since
+    /// it's the list that decides when it goes dark (see `ExerciseSessionsView`).
+    let selected: UUID?
+    /// A point was tapped: open this session.
+    let onSelect: (UUID) -> Void
 
     @State private var range: ProgressRange = .month
+    /// Where a tap landed, as Swift Charts reports it. Only ever a hand-off —
+    /// it's resolved to the nearest point and cleared straight away.
+    @State private var tapped: Date?
+    /// Which sets a bodyweight or timed lift draws. `nil` for barbell lifts.
+    @State private var mode: LoadMode?
     /// The leading edge of what's on screen, live while you drag.
     @State private var position: Date
     /// `position` once it has stopped moving. The scale and the readout follow
@@ -30,13 +40,27 @@ struct LiftProgressChart: View {
     /// Where the drag was when your finger lifted — see `DayLock`.
     @State private var release = ReleasePoint()
 
-    init(progress: LiftProgress) {
-        self.progress = progress
-        let start = ProgressRange.month.latestStart()
+    /// Arriving with a session already selected (via `[↗]`) opens on that
+    /// session — in the mode its best set was, on the month it was in — so its
+    /// lit point is on screen. Otherwise: the newest session's mode, this month.
+    init(modes: LiftProgress.Modes, selected: UUID? = nil,
+         onSelect: @escaping (UUID) -> Void = { _ in }) {
+        self.modes = modes
+        self.selected = selected
+        self.onSelect = onSelect
+
+        let mode = selected.flatMap(modes.mode(of:)) ?? modes.latest
+        var start = ProgressRange.month.latestStart()
+        if let date = modes.series(mode).sessions.first(where: { $0.session == selected })?.date {
+            let month = Calendar.current.dateInterval(of: .month, for: date)!.start
+            start = min(month, start)
+        }
+        _mode = State(initialValue: mode)
         _position = State(initialValue: start)
         _settled = State(initialValue: start)
     }
 
+    private var progress: LiftProgress { modes.series(mode) }
     private var metric: ProgressMetric { progress.metric }
 
     var body: some View {
@@ -45,13 +69,23 @@ struct LiftProgressChart: View {
         let visible = points.filter { window.contains($0.date) }
         let scale = ValueScale(values: Self.framing(points, in: window).map(\.top), metric: metric)
         let bands = Bands(line: scale.domain, tallest: points.map(\.sets).max() ?? 1)
+        let pick = selectedSession
 
         VStack(alignment: .leading, spacing: BP.Space.md) {
             BPSegmented(options: ProgressRange.allCases.map { ($0, $0.title) },
                         selection: $range)
             navigator(points)
-            readout(visible)
-            chart(points, scale: scale, bands: bands, visible: visible)
+            readout(visible, selected: pick)
+            chart(points, scale: scale, bands: bands, visible: visible,
+                  lit: pick.flatMap { lit($0, in: points) })
+
+            // Under the x-axis: the range picker up top says *when*, this says
+            // *which sets*. Only when there's a choice — one mode is a switch
+            // that does nothing.
+            if modes.available.count > 1 {
+                BPSegmented(options: modes.available.map { (Optional($0), $0.title) },
+                            selection: $mode)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .bpPanel()
@@ -63,7 +97,20 @@ struct LiftProgressChart: View {
             position = clamp(start, range: new, points: progress.points(for: new))
             settled = position
         }
+        // Each mode starts on its own first session, so the window you were on
+        // can be earlier than anything the new mode has — pull it back in.
+        .onChange(of: mode) {
+            position = clamp(position, range: range, points: progress.points(for: range))
+            settled = position
+        }
         .onChange(of: position) { _, new in release.date = new }
+        .onChange(of: tapped) { _, date in
+            guard let date else { return }
+            tapped = nil
+            if let point = nearest(to: date, in: progress.points(for: range)) {
+                onSelect(point.session)
+            }
+        }
         // A debounce: each move cancels the last wait, so this only lands once
         // the chart has been still for a moment.
         .task(id: position) {
@@ -142,15 +189,52 @@ struct LiftProgressChart: View {
         return "\(first) – \(last.formatted(monthYear))"
     }
 
+    // MARK: - Selection
+
+    /// The selected session's own point in this mode, if it has one. A mode
+    /// the session has no sets in has nothing to light — the selection stays,
+    /// though, and comes back when you switch to a mode that has it.
+    private var selectedSession: ProgressPoint? {
+        guard let selected else { return nil }
+        return progress.sessions.first { $0.session == selected }
+    }
+
+    /// The point on screen that stands for `session`: itself on 1M, its week
+    /// on 6M — even when another session that week had the better set.
+    private func lit(_ session: ProgressPoint, in points: [ProgressPoint]) -> ProgressPoint? {
+        switch range {
+        case .month:
+            return session
+        case .halfYear:
+            let week = Calendar.current.dateInterval(of: .weekOfYear, for: session.date)?.start
+            return points.first { $0.date == week }
+        }
+    }
+
+    /// The point a tap meant. The marks are too small to hit exactly, so a
+    /// tap counts for the nearest one within a few days — a week and a half
+    /// on 6M, where days are narrower. A tap further from any point than that
+    /// does nothing; it never clears the selection.
+    private func nearest(to date: Date, in points: [ProgressPoint]) -> ProgressPoint? {
+        let reach: TimeInterval = (range == .month ? 3 : 10) * 86_400
+        return points
+            .min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+            .flatMap { abs($0.date.timeIntervalSince(date)) <= reach ? $0 : nil }
+    }
+
     // MARK: - Readout
 
-    /// The metric's name and the window's best set. The set count lives on the
-    /// blocks' own label, next to what it's counting.
-    private func readout(_ visible: [ProgressPoint]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
+    /// The metric's name and the window's best set — or, while a point is lit,
+    /// that session's, dated so it can't be mistaken for the window's. The set
+    /// count lives on the blocks' own label, next to what it's counting.
+    private func readout(_ visible: [ProgressPoint], selected: ProgressPoint?) -> some View {
+        let text = selected.map { "\($0.date.formatted(.dateTime.month(.abbreviated).day())) · \(bestText($0))" }
+            ?? visible.max(by: { $0.rank < $1.rank }).map(bestText)
+
+        return HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
             Text(metric.title).bpLabel()
             Spacer(minLength: BP.Space.sm)
-            Text(visible.max(by: { $0.rank < $1.rank }).map(bestText) ?? "—")
+            Text(text ?? "—")
                 .font(BP.Font.readout)
                 .foregroundStyle(BP.Color.accent)
                 .lineLimit(1)
@@ -161,21 +245,33 @@ struct LiftProgressChart: View {
     /// `76 lb` · `+25 lb × 5 reps` · `+25 lb · 1:30` — the same shapes the set
     /// rows use, so a belted best reads the way you logged it.
     private func bestText(_ point: ProgressPoint) -> String {
-        let value = metric.readout(point.top)
+        let unit = progress.unit
+        let value = unit.readout(point.value)
         guard point.added != 0 else { return value }
-        let joiner = metric == .seconds ? " · " : " × "
+        let joiner = unit == .seconds ? " · " : " × "
         return WorkoutSet.addedText(point.added) + joiner + value
     }
 
     // MARK: - Chart
 
     private func chart(_ points: [ProgressPoint], scale: ValueScale, bands: Bands,
-                       visible: [ProgressPoint]) -> some View {
-        let layout = LineLayout(points)
+                       visible: [ProgressPoint], lit: ProgressPoint?) -> some View {
+        let layout = LineLayout(points, plotsLoad: metric == .load,
+                                labelsEveryPoint: range == .month, unit: progress.unit)
         let earliest = range.earliestStart(first: points.first?.date)
         let end = range.latestStart().addingTimeInterval(range.visibleLength)
 
         return Chart {
+            // Behind everything: a faint plumb line from the lit point down
+            // through its blocks, tying the two bands together.
+            if let lit {
+                RuleMark(x: .value("Date", lit.date),
+                         yStart: .value("Sets", bands.barBottom),
+                         yEnd: .value(metric.title, lit.top))
+                    .foregroundStyle(BP.Color.accent.opacity(0.35))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+            }
+
             ForEach(layout.marks) { mark in
                 LineMark(x: .value("Date", mark.point.date),
                          y: .value(metric.title, mark.point.top),
@@ -208,6 +304,20 @@ struct LiftProgressChart: View {
                 }
             }
 
+            // Drawn after the line so it sits on top: a bigger square in the
+            // accent, then a white one inside it — a white point with an
+            // accent edge. Every other point stays exactly as it was.
+            if let lit {
+                PointMark(x: .value("Date", lit.date), y: .value(metric.title, lit.top))
+                    .symbol(.square)
+                    .symbolSize(BP.Chart.selectedEdge)
+                    .foregroundStyle(BP.Color.accent)
+                PointMark(x: .value("Date", lit.date), y: .value(metric.title, lit.top))
+                    .symbol(.square)
+                    .symbolSize(BP.Chart.selectedPoint)
+                    .foregroundStyle(BP.Color.textPrimary)
+            }
+
             RuleMark(y: .value("Sets", bands.barBottom))
                 .foregroundStyle(BP.Color.hairline)
                 .lineStyle(StrokeStyle(lineWidth: 1))
@@ -221,6 +331,13 @@ struct LiftProgressChart: View {
         .chartXVisibleDomain(length: range.visibleLength)
         .chartScrollPosition(x: $position)
         .chartScrollTargetBehavior(DayLock(release: release))
+        // A tap, not a drag, so it doesn't compete with the swipe. Routed
+        // through the chart's own x-selection so Swift Charts does the
+        // screen-to-date maths, scroll offset included.
+        .chartXSelection(value: $tapped)
+        .chartGesture { proxy in
+            SpatialTapGesture().onEnded { proxy.selectXValue(at: $0.location.x) }
+        }
         .chartXAxis { xAxis }
         .chartYScale(domain: bands.domain)
         // Labels in their own gutter on the right, outside the plot, so the
@@ -427,6 +544,10 @@ private struct Bands {
 /// that isn't one — and the first point of each new run is labelled with its
 /// load. A long layoff also breaks the line, but bridged with a dashed segment
 /// so it doesn't look like you trained straight through it.
+///
+/// The `+LOAD` mode is the exception: there the load *is* the line, so a
+/// change in it is a step, not a break, and each point is labelled with what
+/// you did under it (`×5`, `0:45`) instead.
 private struct LineLayout {
 
     struct Mark: Identifiable {
@@ -449,10 +570,28 @@ private struct LineLayout {
     let marks: [Mark]
     let gaps: [Gap]
 
-    init(_ points: [ProgressPoint]) {
+    /// - Parameter labelsEveryPoint: in `+LOAD`, whether every point gets its
+    ///   `×5`. Off at 6M, where a label per week would overlap its neighbours;
+    ///   the readout still names the window's best.
+    init(_ points: [ProgressPoint], plotsLoad: Bool = false,
+         labelsEveryPoint: Bool = true, unit: ProgressMetric = .reps) {
         var marks: [Mark] = []
         var gaps: [Gap] = []
         var run = 0
+
+        if plotsLoad {
+            for (index, point) in points.enumerated() {
+                if index > 0, point.date.timeIntervalSince(points[index - 1].date) > Self.layoff {
+                    run += 1
+                    gaps.append(Gap(from: points[index - 1], to: point))
+                }
+                let label = labelsEveryPoint ? unit.mark(point.value) : nil
+                marks.append(Mark(point: point, run: "run-\(run)", loadLabel: label))
+            }
+            self.marks = marks
+            self.gaps = gaps
+            return
+        }
 
         for (index, point) in points.enumerated() {
             guard index > 0 else {
@@ -529,6 +668,7 @@ extension ProgressMetric {
         case .estimatedMax: "Est. 1RM"
         case .reps:         "Best set"
         case .seconds:      "Longest hold"
+        case .load:         "Top load"
         }
     }
 
@@ -538,6 +678,7 @@ extension ProgressMetric {
         case .estimatedMax: value.formatted(.number.precision(.fractionLength(0...1)))
         case .reps:         "\(Int(value.rounded()))"
         case .seconds:      Duration.seconds(value).formatted(.time(pattern: .minuteSecond))
+        case .load:         value.formatted(.number.precision(.fractionLength(0...1)))
         }
     }
 
@@ -547,6 +688,12 @@ extension ProgressMetric {
         case .estimatedMax: "\(format(value)) lb"
         case .reps:         "\(format(value)) reps"
         case .seconds:      format(value)
+        case .load:         "+\(format(value)) lb"
         }
+    }
+
+    /// A point's caption in the `+LOAD` mode: `×5`, or `0:45` for a hold.
+    func mark(_ value: Double) -> String {
+        self == .seconds ? format(value) : "×\(format(value))"
     }
 }

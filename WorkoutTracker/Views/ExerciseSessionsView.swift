@@ -30,28 +30,38 @@ struct ExerciseSessionsView: View {
     /// The exception: arriving via `[↗]` from a past workout opens that
     /// workout's session, so you land on the day you came from.
     @State private var expanded: Set<UUID>
+    /// The session whose chart point is lit. Set by tapping a point, or by
+    /// arriving via `[↗]`; never by opening a row yourself — with several rows
+    /// open there'd be no saying which one the point meant. Goes dark when
+    /// that row closes or another opens (see `toggle`), or when you leave.
+    @State private var selected: UUID?
 
     init(title: String, sessions: [LoggedSession], focus: UUID? = nil) {
         self.title = title
         self.sessions = sessions
         _expanded = State(initialValue: focus.map { [$0] } ?? [])
+        _selected = State(initialValue: focus)
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: BP.Space.md) {
-                if let progress = LiftProgress(sessions: sessions) {
-                    LiftProgressChart(progress: progress)
-                }
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVStack(spacing: BP.Space.md) {
+                    if let modes = LiftProgress.Modes(sessions: sessions) {
+                        LiftProgressChart(modes: modes, selected: selected) { id in
+                            select(id, scroller: scroller)
+                        }
+                    }
 
-                ForEach(sessions) { session in
-                    panel(for: session)
+                    ForEach(sessions) { session in
+                        panel(for: session)
+                    }
                 }
+                .padding(.horizontal, BP.Space.lg)
+                .padding(.vertical, BP.Space.md)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, BP.Space.lg)
-            .padding(.vertical, BP.Space.md)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             BPHeader(title: title, subtitle: subtitle, onBack: { dismiss() })
@@ -66,6 +76,31 @@ struct ExerciseSessionsView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// A tapped point: that session open, every other closed, and the list
+    /// moved just far enough to show it — no anchor, so a row already in view
+    /// doesn't make the chart jump away.
+    private func select(_ id: UUID, scroller: ScrollViewProxy) {
+        withAnimation(.snappy(duration: 0.25)) {
+            selected = id
+            expanded = [id]
+            scroller.scrollTo(id)
+        }
+    }
+
+    /// Opening or closing a row by hand. Closing the lit one, or opening any
+    /// other, puts the point out — the list no longer matches it.
+    private func toggle(_ id: UUID) {
+        withAnimation(.snappy(duration: 0.2)) {
+            if expanded.contains(id) {
+                expanded.remove(id)
+                if id == selected { selected = nil }
+            } else {
+                expanded.insert(id)
+                if id != selected { selected = nil }
+            }
+        }
+    }
+
     private func panel(for session: LoggedSession) -> some View {
         let isExpanded = expanded.contains(session.id)
 
@@ -74,15 +109,7 @@ struct ExerciseSessionsView: View {
                 name: session.date.bpStamp,
                 detail: session.sets.summaryLine,
                 isExpanded: isExpanded,
-                toggle: {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        if isExpanded {
-                            expanded.remove(session.id)
-                        } else {
-                            expanded.insert(session.id)
-                        }
-                    }
-                }
+                toggle: { toggle(session.id) }
             ) {
                 // How long ago sits where the workout detail puts its delete
                 // button. It's what the previous screen showed for this row, so

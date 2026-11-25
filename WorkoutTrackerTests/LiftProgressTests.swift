@@ -160,6 +160,94 @@ struct LiftProgressTests {
         #expect((weeks[0].sets, weeks[0].total) == (3, 15))
         #expect(weeks[1].sets == 1)
     }
+
+    // MARK: - Load modes
+
+    @Test func aMixedDayAppearsInBothModesWithItsOwnSets() throws {
+        let modes = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.bodyweight(reps: 12), .bodyweight(reps: 10),
+                        .bodyweight(reps: 5, added: 25), .bodyweight(reps: 4, added: 25),
+                        .bodyweight(reps: 3, added: 25)]),
+        ]))
+
+        #expect(modes.available == [.bodyweight, .loaded])
+        let bare = try #require(modes.byMode[.bodyweight]?.sessions.first)
+        let belted = try #require(modes.byMode[.loaded]?.sessions.first)
+        #expect((bare.top, bare.sets) == (12, 2))
+        #expect((belted.top, belted.value, belted.sets) == (25, 5, 3))
+    }
+
+    @Test func loadModePlotsTheWeightAndKeepsTheRepsAside() throws {
+        let progress = try #require(LiftProgress(sessions: [
+            session(2, [.bodyweight(reps: 8, added: 25), .bodyweight(reps: 11, added: 25)]),
+            session(9, [.bodyweight(reps: 5, added: 45), .bodyweight(reps: 11, added: 25)]),
+        ], mode: .loaded))
+
+        #expect((progress.metric, progress.unit) == (.load, .reps))
+        // Best reps at the one weight; then the heavier set wins despite fewer reps.
+        #expect(progress.sessions.map(\.top) == [25, 45])
+        #expect(progress.sessions.map(\.value) == [11, 5])
+        #expect(progress.sessions.map(\.sets) == [2, 2])
+    }
+
+    @Test func timedHoldsSplitTheSameWay() throws {
+        let modes = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.timed(seconds: 60), .timed(seconds: 30, added: 20)]),
+        ]))
+        let loaded = try #require(modes.byMode[.loaded])
+        #expect((loaded.metric, loaded.unit) == (.load, .seconds))
+        #expect(loaded.sessions.first?.value == 30)
+        #expect(modes.byMode[.bodyweight]?.sessions.first?.top == 60)
+    }
+
+    @Test func assistOnlyAppearsWhenLogged() throws {
+        let without = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.bodyweight(reps: 10), .bodyweight(reps: 5, added: 25)]),
+        ]))
+        #expect(!without.available.contains(.assisted))
+
+        let with = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.bodyweight(reps: 10), .bodyweight(reps: 8, added: -40)]),
+        ]))
+        #expect(with.available == [.bodyweight, .assisted])
+        // Assisted keeps reps on the line.
+        #expect(with.byMode[.assisted]?.metric == .reps)
+    }
+
+    @Test func opensOnTheNewestSessionsMode() throws {
+        let modes = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.bodyweight(reps: 5, added: 25)]),
+            session(9, [.bodyweight(reps: 12)]),
+        ]))
+        #expect(modes.latest == .bodyweight)
+    }
+
+    @Test func aMixedSessionOpensOnItsBestSetsMode() throws {
+        let mixed = session(2, [.bodyweight(reps: 12), .bodyweight(reps: 5, added: 25)])
+        let assisted = session(9, [.bodyweight(reps: 10), .bodyweight(reps: 8, added: -40)])
+        let modes = try #require(LiftProgress.Modes(sessions: [mixed, assisted]))
+
+        #expect(modes.mode(of: mixed.id) == .loaded)
+        #expect(modes.mode(of: assisted.id) == .bodyweight)   // 0 outranks −40
+    }
+
+    @Test func aWeekPointOpensItsBestSession() throws {
+        let easy = session(2, [.bodyweight(reps: 8)])
+        let hard = session(4, [.bodyweight(reps: 15)])
+        let progress = try #require(LiftProgress(sessions: [easy, hard]))
+
+        #expect(progress.sessions.map(\.session) == [easy.id, hard.id])
+        #expect(progress.weekly(calendar: calendar).first?.session == hard.id)
+    }
+
+    @Test func barbellLiftsHaveNoModes() throws {
+        let modes = try #require(LiftProgress.Modes(sessions: [
+            session(2, [.weighted(weight: 100, reps: 5)]),
+        ]))
+        #expect(modes.byMode.isEmpty)
+        #expect(modes.latest == nil)
+        #expect(modes.series(nil).metric == .estimatedMax)
+    }
 }
 
 /// Paging the chart. Windows must land on the 1st of a month and never page
