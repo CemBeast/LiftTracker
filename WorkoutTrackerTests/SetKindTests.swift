@@ -115,10 +115,11 @@ struct SetKindTests {
         #expect([entry([.bodyweight(reps: 10)])].volume == 0)
     }
 
-    @Test func assistanceCountsAgainstYou() {
-        // The machine really did take that load off — pretending otherwise
-        // would make an assisted session look like an unassisted one.
-        #expect([entry([.bodyweight(reps: 10, added: -60)])].volume == -600)
+    @Test func assistanceCountsAsZeroPounds() {
+        // Assisted sets are bodyweight work: they count as sets and reps, never as lb.
+        #expect([entry([.bodyweight(reps: 10, added: -60)])].volume == 0)
+        #expect([entry([.bodyweight(reps: 10, added: -60),
+                        .bodyweight(reps: 8, added: 45)])].volume == 360)
     }
 
     @Test func timedSetsStillContributeNothing() {

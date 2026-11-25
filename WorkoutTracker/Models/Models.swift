@@ -441,14 +441,15 @@ extension Collection<WorkoutSet> {
     /// would mean knowing your bodyweight and how much of it each movement
     /// actually lifts, which is a feature, not a guess to slip in here.
     ///
-    /// Assisted sets go negative for the same reason: the machine really did
-    /// take that load off the bar. Timed sets contribute nothing either way,
-    /// since there are no reps to multiply by.
+    /// Assisted sets count 0, not a negative: lb measures what you loaded, and
+    /// an assisted pull-up is bodyweight work that still counts as sets and
+    /// reps. The −60 stays stored and shown on the set row. Timed sets
+    /// contribute nothing either way, since there are no reps to multiply by.
     var volume: Double {
         reduce(0) { total, set in
             switch set.kind {
             case .weighted(let weight, let reps):   total + weight * Double(reps)
-            case .bodyweight(let reps, let added):  total + added * Double(reps)
+            case .bodyweight(let reps, let added):  total + Swift.max(added, 0) * Double(reps)
             case .timed:                            total
             }
         }
