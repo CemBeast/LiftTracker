@@ -51,7 +51,7 @@ struct ExerciseIndexView: View {
 
                         ExerciseIndexPanel(items: section.exercises) { exercise in
                             NavigationLink {
-                                destination(for: exercise)
+                                LoggedExerciseDestination(exercise: exercise)
                             } label: {
                                 ExerciseIndexRow(label: exercise.name,
                                                  date: exercise.lastPerformed)
@@ -65,18 +65,6 @@ struct ExerciseIndexView: View {
             .padding(.vertical, BP.Space.md)
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
-        }
-    }
-
-    /// One variant means there's nothing to pick between, so that screen is
-    /// skipped and the sessions open directly — a list you have to tap through
-    /// with a single row on it is a door, not a screen.
-    @ViewBuilder
-    private func destination(for exercise: LoggedExercise) -> some View {
-        if let only = exercise.soleVariant {
-            ExerciseSessionsView(title: only.name, sessions: only.sessions)
-        } else {
-            ExerciseVariantsView(exercise: exercise)
         }
     }
 
@@ -111,6 +99,25 @@ struct ExerciseIndexView: View {
         return MuscleGroup.allCases.compactMap { group in
             guard let matches = byGroup[group], !matches.isEmpty else { return nil }
             return (group, matches)
+        }
+    }
+}
+
+/// Where tapping a logged movement goes. Shared by By Exercise and Total
+/// Volume so a Bench Press row opens the same screen from either.
+///
+/// One variant means there's nothing to pick between, so that screen is
+/// skipped and the sessions open directly — a list you have to tap through
+/// with a single row on it is a door, not a screen.
+struct LoggedExerciseDestination: View {
+
+    let exercise: LoggedExercise
+
+    var body: some View {
+        if let only = exercise.soleVariant {
+            ExerciseSessionsView(title: only.name, sessions: only.sessions)
+        } else {
+            ExerciseVariantsView(exercise: exercise)
         }
     }
 }

@@ -22,6 +22,7 @@ struct WorkoutHistoryView: View {
         case calendar
         case recent
         case splitMix
+        case totalVolume
         case byExercise
     }
 
@@ -66,6 +67,7 @@ struct WorkoutHistoryView: View {
                 case .calendar: CalendarView()
                 case .recent:   RecentWorkoutsView()
                 case .splitMix: SplitMixView()
+                case .totalVolume: TotalVolumeView()
                 case .byExercise: ExerciseIndexView()
                 }
             }
@@ -155,9 +157,11 @@ struct WorkoutHistoryView: View {
                 splitMixChart
             }
 
-        // Weight × reps across all history.
+        // Weight × reps across all history. Tapping it ranks every lift by
+        // sets, reps, lb or hold time.
         case .totalVolume:
-            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.totalVolume) })) {
                 TileValue(value: totalVolumeText, unit: "lb")
             }
 
