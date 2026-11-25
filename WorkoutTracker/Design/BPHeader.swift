@@ -128,4 +128,30 @@ extension Date {
 
         return days <= 0 ? "TODAY" : "\(days)D AGO"
     }
+
+    /// `TODAY` · `3D` · `2W` · `4MO` · `1Y` — how long ago, in one unit
+    /// rounded to the nearest, so a column of them stays short and aligned.
+    ///
+    /// Weeks start at 7 days, months at 30, and years once the months would
+    /// round to 12 — "12MO" would just be a longer way of writing "1Y".
+    func bpAge(now: Date = .now, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: self),
+            to: calendar.startOfDay(for: now)
+        ).day ?? 0
+
+        func nearest(_ value: Double) -> Int {
+            max(1, Int(value.rounded(.toNearestOrAwayFromZero)))
+        }
+
+        let d = Double(days)
+        if days <= 0 { return "TODAY" }
+        if days < 7  { return "\(days)D" }
+        if days < 30 { return "\(min(4, nearest(d / 7)))W" }
+
+        let months = nearest(d / 30.44)
+        if months < 12 { return "\(months)MO" }
+        return "\(nearest(d / 365.25))Y"
+    }
 }
