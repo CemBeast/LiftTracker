@@ -12,7 +12,7 @@ import SwiftUI
 /// reordering is moving a case; a metric that isn't built yet sets
 /// `isAvailable` false and shows as a dimmed SOON row — the hub doubles as the
 /// to-do list. The History tile lists these titles too, so it stays in step.
-enum AdvancedMetric: String, CaseIterable, Identifiable, Hashable {
+enum AdvancedMetric: String, CaseIterable, Identifiable {
     case weeklySets
     case neglectedMuscles
 
@@ -58,7 +58,13 @@ struct AdvancedMetricsView: View {
             VStack(spacing: BP.Space.md) {
                 ForEach(AdvancedMetric.allCases) { metric in
                     if metric.isAvailable {
-                        NavigationLink(value: metric) {
+                        // A destination link, not `NavigationLink(value:)`:
+                        // History's path is typed to its own `Route`s and
+                        // silently drops a value of any other type, so a
+                        // value link here does nothing on tap.
+                        NavigationLink {
+                            destination(metric)
+                        } label: {
                             panel(metric).bpCornerMarks()
                         }
                         .buttonStyle(.plain)
@@ -77,11 +83,10 @@ struct AdvancedMetricsView: View {
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
-        // The hub owns its own destinations, so adding a metric never touches
-        // the History screen's routes.
-        .navigationDestination(for: AdvancedMetric.self) { destination($0) }
     }
 
+    /// The hub owns its destinations, so adding a metric never touches the
+    /// History screen's routes.
     @ViewBuilder
     private func destination(_ metric: AdvancedMetric) -> some View {
         switch metric {
