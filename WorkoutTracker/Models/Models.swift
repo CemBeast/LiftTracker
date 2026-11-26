@@ -49,6 +49,7 @@ enum HistoryTileKind: String, CaseIterable, Codable, Identifiable {
     case totalVolume
     case byExercise
     case advancedMetrics
+    case goals
 
     var id: String { rawValue }
 
@@ -61,6 +62,7 @@ enum HistoryTileKind: String, CaseIterable, Codable, Identifiable {
         case .totalVolume: "Total Volume"
         case .byExercise:  "By Exercise"
         case .advancedMetrics: "Advanced Metrics"
+        case .goals:       "Goals"
         }
     }
 }

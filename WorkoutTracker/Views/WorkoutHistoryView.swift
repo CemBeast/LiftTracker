@@ -24,6 +24,7 @@ struct WorkoutHistoryView: View {
         case splitMix
         case totalVolume
         case byExercise
+        case advancedMetrics
     }
 
     @State private var path: [Route] = []
@@ -69,6 +70,7 @@ struct WorkoutHistoryView: View {
                 case .splitMix: SplitMixView()
                 case .totalVolume: TotalVolumeView()
                 case .byExercise: ExerciseIndexView()
+                case .advancedMetrics: AdvancedMetricsView()
                 }
             }
         }
@@ -173,27 +175,43 @@ struct WorkoutHistoryView: View {
                 glyph("chart.bar.xaxis")
             }
 
-        // Placeholder until its screen exists. No action yet, so it renders as
-        // a plain card without the "opens something" corner marks. The lines
-        // under the icon are the insights queued for it — a visible to-do.
+        // Opens the hub. The lines under the icon are the hub's own entries,
+        // read from `AdvancedMetric`, so adding one there updates the tile.
         case .advancedMetrics:
-            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.advancedMetrics) })) {
                 VStack(spacing: BP.Space.sm) {
                     glyph("plus.forwardslash.minus")
+                    tileLines(AdvancedMetric.allCases.map(\.title))
+                }
+            }
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(["Neglected muscles", "Weekly sets / muscle"], id: \.self) { line in
-                            Text(line.uppercased())
-                                .font(BP.Font.micro)
-                                .foregroundStyle(BP.Color.textTertiary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        // Placeholder until the Goals screen exists. No action, so it renders
+        // as a plain card without the "opens something" corner marks; the
+        // lines are what it will hold.
+        case .goals:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+                VStack(spacing: BP.Space.sm) {
+                    glyph("target")
+                    tileLines(["Body weight", "Lift goals", "Sets / muscle"])
                 }
             }
         }
+    }
+
+    /// Small tertiary lines under a tile's icon — what it opens, or what it
+    /// will hold once built.
+    private func tileLines(_ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(lines, id: \.self) { line in
+                Text(line.uppercased())
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Nil while editing, which makes the tile a plain card rather than a
