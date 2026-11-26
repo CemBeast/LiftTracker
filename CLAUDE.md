@@ -37,8 +37,8 @@ near-square corners. It is deliberately not a stock-iOS look.
    no magic numbers for padding.
    - Color → `BP.Color.*` (`base`, `panel`, `well`, `accent`, `danger`,
      `textPrimary/Secondary/Tertiary`, `hairline`, `hairlineFaint`,
-     `traces`/`trace(_:)`/`traceOther` and `recoveryHit/Mid/Late` — data
-     marks only, see rule 3)
+     `traces`/`trace(_:)`/`traceOther`, `recoveryHit/Mid/Late` and
+     `goalLow/Mid/Near/Met` — data marks only, see rule 3)
    - Type → `BP.Font.*` (`display`, `title`, `heading`, `body`, `readout`,
      `figure`, `label`, `micro`) — all monospaced
    - Spacing → `BP.Space.*` (4 / 8 / 12 / 16 / 24 / 32)
@@ -62,7 +62,14 @@ near-square corners. It is deliberately not a stock-iOS look.
    `WorkoutTrackerApp`. Always read `accent` (never `cyan`) for interface so
    the swap reaches it; `BP.Color.cyan` is only for the first trace, which
    must stay cyan because it's data.
-   Besides recovery, the **only** other hues are `BP.Color.traces` — five categorical fills
+   **Goal progress:** `BP.Color.goalLow` (under ⅓ of goal) → `goalMid` (⅓–⅔)
+   → `goalNear` (⅔ to under goal) → `goalMet`, mapped by `GoalProgress.color`.
+   They tint the *text* of a figure measured against a goal — today only
+   Weekly Sets' CUR column — and nothing else: never interactive or
+   structural, never `danger` or `accent`. They stay separate tokens from
+   `recovery*`, `danger` and `live` even where the shades sit close, and the
+   figure is always printed next to its goal so color is never the only signal.
+   Besides recovery and goal progress, the **only** other hues are `BP.Color.traces` — five categorical fills
    (cyan, amber, violet, lime, magenta) plus `traceOther` for unranked
    placeholders. Past five categories the hues repeat with a texture
    (`BP.TraceFill`: solid → hatch → crosshatch → dots), so 20 splits get

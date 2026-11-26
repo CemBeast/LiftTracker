@@ -140,6 +140,28 @@ enum BP {
         static let recoveryMid  = SwiftUI.Color(red: 1.0, green: 0.604, blue: 0.239)  // #FF9A3D
         /// Nearly recovered.
         static let recoveryLate = SwiftUI.Color(red: 1.0, green: 0.894, blue: 0.361)  // #FFE45C
+
+        // MARK: Goal progress
+        //
+        // How far a number has got toward its goal — today only Weekly Sets'
+        // CUR column. Data, like the traces and recovery heat: these tint
+        // that figure's text and nothing else, never a border, button,
+        // header or icon, and are never used as `danger` or `accent`.
+        //
+        // Deliberately their own tokens even where a starting value sits near
+        // `recovery*`, `danger` or `live`: tuning one must never move another.
+        // The figure and its goal are always printed side by side, so the
+        // tint is never the only way to read progress. Starting values —
+        // shades are still to be tuned.
+
+        /// Under ⅓ of the goal.
+        static let goalLow  = SwiftUI.Color(red: 0.949, green: 0.329, blue: 0.239)  // #F2543D
+        /// ⅓ to under ⅔.
+        static let goalMid  = SwiftUI.Color(red: 0.961, green: 0.620, blue: 0.180)  // #F59E2E
+        /// ⅔ to under the goal.
+        static let goalNear = SwiftUI.Color(red: 0.949, green: 0.839, blue: 0.294)  // #F2D64B
+        /// Goal met. A yellow-green, kept well away from `live`'s mint.
+        static let goalMet  = SwiftUI.Color(red: 0.482, green: 0.878, blue: 0.353)  // #7BE05A
     }
 
     // MARK: Typography
@@ -496,4 +518,16 @@ extension ButtonStyle where Self == BPButtonStyle {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .bpScreen()
+}
+
+extension GoalProgress {
+    /// The band's tint, for the progress figure's text only — see `BP.Color.goalLow`.
+    var color: SwiftUI.Color {
+        switch self {
+        case .low:  BP.Color.goalLow
+        case .mid:  BP.Color.goalMid
+        case .near: BP.Color.goalNear
+        case .met:  BP.Color.goalMet
+        }
+    }
 }

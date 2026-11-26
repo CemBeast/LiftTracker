@@ -17,6 +17,7 @@ import Observation
     private static let activeFilename  = "active-workout.json"
     private static let splitsFilename  = "splits.json"
     private static let tilesFilename   = "history-tiles.json"
+    private static let weeklySetsOrderFilename = "weekly-sets-order.json"
     private static let exercisesFilename = "exercises.json"
 
     /// Finished workouts.
@@ -30,6 +31,10 @@ import Observation
     /// The History grid's tiles, in the order they're shown. The set is fixed —
     /// only the order is the user's, so this is never appended to from the UI.
     private(set) var historyTiles: [HistoryTileKind] = []
+
+    /// Weekly Sets' rows, in the order shown. Head-to-toe until the user drags
+    /// one; like `historyTiles`, the set is fixed and only the order is theirs.
+    private(set) var weeklySetsOrder: [MuscleGroup] = MuscleGroup.headToToe
 
     /// Lifts the user made themselves, in the order they were created. Only
     /// these are persisted — the built-in catalog ships with the app.
@@ -56,6 +61,8 @@ import Observation
             JSONStore.load([Split].self, from: Self.splitsFilename)) ?? Split.builtIns
         historyTiles = Self.reconciledTiles(
             JSONStore.load([HistoryTileKind].self, from: Self.tilesFilename))
+        weeklySetsOrder = MuscleGroup.reconciledOrder(
+            JSONStore.load([MuscleGroup].self, from: Self.weeklySetsOrderFilename))
         customMovements = JSONStore.load([Movement].self, from: Self.exercisesFilename) ?? []
     }
 
@@ -126,6 +133,19 @@ import Observation
 
         historyTiles.insert(historyTiles.remove(at: from), at: to)
         JSONStore.save(historyTiles, to: Self.tilesFilename)
+    }
+
+    // MARK: - Weekly sets order
+
+    /// Same live-during-the-drag contract as `moveSplit`.
+    func moveWeeklySetsMuscle(from: Int, to: Int) {
+        guard from != to,
+              weeklySetsOrder.indices.contains(from),
+              weeklySetsOrder.indices.contains(to)
+        else { return }
+
+        weeklySetsOrder.insert(weeklySetsOrder.remove(at: from), at: to)
+        JSONStore.save(weeklySetsOrder, to: Self.weeklySetsOrderFilename)
     }
 
     // MARK: - Custom exercises
