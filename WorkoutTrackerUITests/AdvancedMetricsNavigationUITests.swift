@@ -23,14 +23,21 @@ final class AdvancedMetricsNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        button(app, containing: "History").tap()
+        // Exact match: mid-workout, an exercise's history link also has
+        // "history" in its label and would win a CONTAINS search.
+        app.buttons.matching(NSPredicate(format: "label ==[c] %@", "History")).firstMatch.tap()
 
         let tile = button(app, containing: "Advanced Metrics")
+        // The grid is lazy: a tile below the fold may not exist until scrolled
+        // to, so scroll first rather than waiting for it in place.
+        for _ in 0..<4 where !(tile.exists && tile.isHittable) { app.swipeUp() }
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
         tile.tap()
 
-        let weeklySets = button(app, containing: "Weekly Sets")
+        // BEGINSWITH: the History tile still sits under the hub, and its
+        // label lists "Weekly Sets" too — a CONTAINS search can tap that.
+        let weeklySets = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Weekly Sets")).firstMatch
         XCTAssertTrue(weeklySets.waitForExistence(timeout: 5))
         weeklySets.tap()
 
