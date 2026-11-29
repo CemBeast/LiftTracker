@@ -32,7 +32,10 @@ struct CalendarView: View {
                                 count: 7)
 
     var body: some View {
-        let months = vm.workouts.trainingMonths()
+        // `trainedSessions`, not `workouts`: the session in progress lands on
+        // today's square and in the readback the moment it starts, the same
+        // way the Avatar lights each set as it's logged.
+        let months = vm.trainedSessions.trainingMonths()
         let index = clamped(monthIndex, in: months)
         let month = months.indices.contains(index) ? months[index] : nil
 
@@ -180,7 +183,8 @@ struct CalendarView: View {
     @ViewBuilder
     private func selection(in month: TrainingMonth) -> some View {
         if let day = month.days.first(where: { $0.date == selectedDay }) {
-            DayPanel(day: day, palette: palette, expanded: $expanded)
+            DayPanel(day: day, palette: palette, liveID: vm.activeWorkout?.id,
+                     expanded: $expanded)
                 .transition(.opacity)
         } else {
             hint(for: month)
@@ -207,7 +211,11 @@ struct CalendarView: View {
 
     // MARK: - Helpers
 
-    private var palette: SplitPalette { SplitPalette(vm.workouts) }
+    /// Ranked over the live session too, so a split you're trying for the
+    /// first time gets its own trace today instead of the unranked grey.
+    /// Seniority is first-logged order, so the newcomer only ever takes the
+    /// next free rank — nothing already on the calendar re-colours.
+    private var palette: SplitPalette { SplitPalette(vm.trainedSessions) }
 
     /// Opens on the newest month, and on the last day you actually trained, so
     /// the panel below has something in it the moment the screen appears.
@@ -325,6 +333,8 @@ private struct DayPanel: View {
 
     let day: TrainingDay
     let palette: SplitPalette
+    /// The session in progress, if it's one of this day's.
+    let liveID: UUID?
     @Binding var expanded: Set<UUID>
 
     var body: some View {
@@ -383,6 +393,10 @@ private struct DayPanel: View {
         if entries.volume > 0 {
             parts.append("\(entries.volume.abbreviatedVolume) lb")
         }
+        // Otherwise a half-done session reads like a short finished one.
+        if day.workouts.contains(where: { $0.id == liveID }) {
+            parts.append("live")
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -405,7 +419,9 @@ private struct DayPanel: View {
                 if !entry.sets.isEmpty {
                     ExerciseHistoryLink(variantID: entry.exercise.id,
                                         title: entry.exercise.name,
-                                        workoutID: workout.id)
+                                        // The live session isn't in history
+                                        // yet, so there's no day to land on.
+                                        workoutID: workout.id == liveID ? nil : workout.id)
                 }
             }
 

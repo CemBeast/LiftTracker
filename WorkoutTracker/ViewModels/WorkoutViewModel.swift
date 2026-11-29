@@ -47,8 +47,12 @@ import Observation
     /// History plus the session in progress, so the Avatar lights each set
     /// the moment it's logged instead of waiting for Finish. Exercises added
     /// but not yet logged have no sets, so they light nothing.
+    ///
+    /// The live session only joins once it has a set, so the Calendar doesn't
+    /// fill today's square for a workout you've only opened.
     var trainedSessions: [Workout] {
-        workouts + (activeWorkout.map { [$0] } ?? [])
+        guard let activeWorkout, activeWorkout.entries.setCount > 0 else { return workouts }
+        return workouts + [activeWorkout]
     }
 
     init() {

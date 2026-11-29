@@ -18,8 +18,9 @@ struct ExerciseHistoryLink: View {
     let variantID: String
     let title: String
     /// The workout the tap came from — opened on arrival so you can see where
-    /// that day sits among the rest.
-    let workoutID: UUID
+    /// that day sits among the rest. Nil for the session in progress, which
+    /// isn't in history yet.
+    let workoutID: UUID?
 
     var body: some View {
         NavigationLink {
