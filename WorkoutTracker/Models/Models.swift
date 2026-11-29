@@ -152,7 +152,37 @@ enum SetKind: Codable, Equatable {
     /// step or a rounding drift between the two. More fields (avg heart rate,
     /// machine settings) can join later the same way `added` did: read with
     /// `decodeIfPresent`, so older files keep loading.
-    case cardio(seconds: TimeInterval, meters: Double = 0)
+    ///
+    /// `dials` is what the machine was set to (speed, incline, level). It
+    /// rides on the set, not the variant, so 12% and 15% incline stay one
+    /// exercise, and prefill copies it along with the time.
+    case cardio(seconds: TimeInterval, meters: Double = 0, dials: CardioDials = .none)
+}
+
+/// A cardio machine's settings for one bout. Zero means "not noted": nobody
+/// runs a treadmill at 0 mph, and a level-0 bike is no setting at all, so
+/// zero doubles as empty without making every field optional.
+///
+/// Which dials a machine shows comes from `CardioCatalog.dials(for:)`; the set
+/// itself just carries whichever were filled in.
+struct CardioDials: Codable, Equatable {
+    /// Treadmill belt speed, mph.
+    var speed: Double = 0
+    /// Treadmill incline, percent grade.
+    var incline: Double = 0
+    /// Bike resistance or stair stepper level.
+    var level: Int = 0
+
+    static let none = CardioDials()
+
+    /// `3.5 mph · 12% · L8`, only the dials that were set.
+    var summary: String? {
+        var parts: [String] = []
+        if speed > 0 { parts.append("\(speed.formatted(.number.precision(.fractionLength(0...1)))) mph") }
+        if incline > 0 { parts.append("\(incline.formatted(.number.precision(.fractionLength(0...1))))%") }
+        if level > 0 { parts.append("L\(level)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 // MARK: - Persistence
@@ -168,7 +198,7 @@ extension SetKind {
     private enum WeightedKey: String, CodingKey { case weight, reps }
     private enum TimedKey: String, CodingKey { case seconds, added }
     private enum BodyweightKey: String, CodingKey { case reps, added }
-    private enum CardioKey: String, CodingKey { case seconds, meters }
+    private enum CardioKey: String, CodingKey { case seconds, meters, speed, incline, level }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CaseKey.self)
@@ -183,8 +213,13 @@ extension SetKind {
             self = .bodyweight(reps:  try fields.decode(Int.self, forKey: .reps),
                                added: try fields.decodeIfPresent(Double.self, forKey: .added) ?? 0)
         } else if let fields = try? container.nestedContainer(keyedBy: CardioKey.self, forKey: .cardio) {
+            let dials = CardioDials(
+                speed:   try fields.decodeIfPresent(Double.self, forKey: .speed) ?? 0,
+                incline: try fields.decodeIfPresent(Double.self, forKey: .incline) ?? 0,
+                level:   try fields.decodeIfPresent(Int.self, forKey: .level) ?? 0)
             self = .cardio(seconds: try fields.decode(TimeInterval.self, forKey: .seconds),
-                           meters:  try fields.decodeIfPresent(Double.self, forKey: .meters) ?? 0)
+                           meters:  try fields.decodeIfPresent(Double.self, forKey: .meters) ?? 0,
+                           dials:   dials)
         } else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "Unrecognised set kind")
@@ -211,10 +246,14 @@ extension SetKind {
             try fields.encode(reps, forKey: .reps)
             try fields.encode(added, forKey: .added)
 
-        case .cardio(let seconds, let meters):
+        case .cardio(let seconds, let meters, let dials):
             var fields = container.nestedContainer(keyedBy: CardioKey.self, forKey: .cardio)
             try fields.encode(seconds, forKey: .seconds)
             try fields.encode(meters, forKey: .meters)
+            // Unset dials are left out, so a jump-rope set stays `{seconds, meters}`.
+            if dials.speed > 0 { try fields.encode(dials.speed, forKey: .speed) }
+            if dials.incline > 0 { try fields.encode(dials.incline, forKey: .incline) }
+            if dials.level > 0 { try fields.encode(dials.level, forKey: .level) }
         }
     }
 }
@@ -324,11 +363,12 @@ struct WorkoutSet: Identifiable, Codable, Equatable {
             guard added != 0 else { return time }
             return "\(Self.addedText(added)) · \(time)"
 
-        case .cardio(let seconds, let meters):
+        case .cardio(let seconds, let meters, let dials):
             // Time first, matching the log row: it's the field every machine has.
-            let time = Self.cardioTime(seconds)
-            guard meters > 0 else { return time }
-            return "\(time) · \(Self.milesText(meters))"
+            var parts = [Self.cardioTime(seconds)]
+            if meters > 0 { parts.append(Self.milesText(meters)) }
+            if let dials = dials.summary { parts.append(dials) }
+            return parts.joined(separator: " · ")
         }
     }
 
@@ -512,7 +552,7 @@ extension Collection<WorkoutSet> {
     var cardioTotal: String {
         var seconds = 0.0, meters = 0.0
         for set in self {
-            if case .cardio(let s, let m) = set.kind { seconds += s; meters += m }
+            if case .cardio(let s, let m, _) = set.kind { seconds += s; meters += m }
         }
         let time = WorkoutSet.cardioTime(seconds)
         return "Total " + (meters > 0 ? "\(time) · \(WorkoutSet.milesText(meters))" : time)
@@ -551,7 +591,7 @@ extension Collection<ExerciseEntry> {
     var cardioOnlyTime: String? {
         guard !isEmpty, allSatisfy({ $0.exercise.loading == .cardio }) else { return nil }
         return WorkoutSet.cardioTime(flatMap(\.sets).reduce(0) { total, set in
-            if case .cardio(let seconds, _) = set.kind { total + seconds } else { total }
+            if case .cardio(let seconds, _, _) = set.kind { total + seconds } else { total }
         })
     }
 }

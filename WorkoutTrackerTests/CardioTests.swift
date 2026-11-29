@@ -165,6 +165,44 @@ struct CardioTests {
         #expect(day.splitTokens["cardio"] != day.splitTokens["push"])
     }
 
+    // MARK: - Machine dials
+
+    @Test func dialsSurviveARoundTrip() throws {
+        let incline = SetKind.cardio(seconds: 1800, meters: 2000,
+                                     dials: CardioDials(speed: 3.5, incline: 12, level: 0))
+        #expect(try roundTrip(incline) == incline)
+    }
+
+    /// Sets logged before dials existed load with none set.
+    @Test func phaseOneSetsLoadWithNoDials() throws {
+        let kind = try JSONDecoder().decode(SetKind.self,
+                                            from: Data(#"{"cardio":{"seconds":900,"meters":0}}"#.utf8))
+        #expect(kind == .cardio(seconds: 900, meters: 0, dials: .none))
+    }
+
+    /// Unset dials stay off disk, so a jump-rope set is just time and distance.
+    @Test func unsetDialsAreNotWritten() throws {
+        let json = String(decoding: try JSONEncoder().encode(SetKind.cardio(seconds: 600)), as: UTF8.self)
+        #expect(!json.contains("speed") && !json.contains("incline") && !json.contains("level"))
+    }
+
+    @Test func summaryAppendsOnlyTheDialsThatWereSet() {
+        let walk = SetKind.cardio(seconds: 1800, meters: 0, dials: CardioDials(speed: 3.5, incline: 12))
+        #expect(WorkoutSet(kind: walk).summary == "30:00 · 3.5 mph · 12%")
+        let ride = SetKind.cardio(seconds: 1200, meters: 1609.344 * 5, dials: CardioDials(level: 8))
+        #expect(WorkoutSet(kind: ride).summary == "20:00 · 5 mi · L8")
+    }
+
+    /// Flat treadmill asks speed only; the incline variant adds grade.
+    @Test func eachMachineAsksForItsOwnDials() {
+        #expect(CardioCatalog.dials(for: CardioCatalog.treadmill.defaultVariant) == [.speed])
+        #expect(CardioCatalog.dials(for: CardioCatalog.treadmill.variant([.angle: "incline"])) == [.speed, .incline])
+        #expect(CardioCatalog.dials(for: CardioCatalog.bike.defaultVariant) == [.level])
+        #expect(CardioCatalog.dials(for: CardioCatalog.stairStepper.defaultVariant) == [.level])
+        #expect(CardioCatalog.dials(for: CardioCatalog.outdoorRun.defaultVariant).isEmpty)
+        #expect(CardioCatalog.dials(for: CardioCatalog.jumpRope.defaultVariant).isEmpty)
+    }
+
     // MARK: - Catalog
 
     @Test func catalogIsAllCardioWithUniqueIDs() {

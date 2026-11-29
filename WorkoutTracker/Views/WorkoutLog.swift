@@ -214,6 +214,7 @@ struct WorkoutLog: View {
                 ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in
                     SetRow(number: index + 1, set: set, showsAdded: showsWeight,
                            showsDistance: CardioCatalog.tracksDistance.contains(entry.exercise.movementID),
+                           dials: CardioCatalog.dials(for: entry.exercise),
                            update: { kind in
                                edit { $0.updateSet(set.id, inEntry: entry.id, to: kind) }
                            },

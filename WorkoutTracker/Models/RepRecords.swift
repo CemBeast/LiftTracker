@@ -134,7 +134,7 @@ private extension SetKind {
         case .weighted(_, let reps):      Double(reps)
         case .bodyweight(let reps, _):    Double(reps)
         case .timed(let seconds, _):      seconds
-        case .cardio(let seconds, _):     seconds
+        case .cardio(let seconds, _, _):     seconds
         }
     }
 }

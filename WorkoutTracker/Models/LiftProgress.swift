@@ -192,7 +192,7 @@ struct LiftProgress {
                 top = seconds
                 added = load
                 amount = seconds
-            case .cardio(let seconds, _):
+            case .cardio(let seconds, _, _):
                 // Unreachable — `init` turns cardio away — but total.
                 top = seconds
                 added = 0
@@ -223,7 +223,7 @@ extension SetKind {
         case .weighted(_, let reps):   reps > 0
         case .bodyweight(let reps, _): reps > 0
         case .timed(let seconds, _):   seconds > 0
-        case .cardio(let seconds, _):  seconds > 0
+        case .cardio(let seconds, _, _):  seconds > 0
         }
     }
 }

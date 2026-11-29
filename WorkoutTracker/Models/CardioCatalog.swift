@@ -32,6 +32,23 @@ enum CardioCatalog {
     /// field for those rather than leaving an always-empty box.
     static let tracksDistance: Set<String> = [treadmill.id, outdoorRun.id, bike.id]
 
+    /// The settings a machine's log row asks for, in row order.
+    ///
+    /// Keyed on the variant, not just the movement, because incline is the
+    /// one dial that depends on it: a flat treadmill walk has no grade to
+    /// note, so only the incline variant gets the % field. The outdoor run
+    /// and jump rope have nothing to set.
+    static func dials(for exercise: Variant) -> [CardioDial] {
+        switch exercise.movementID {
+        case treadmill.id:
+            exercise.choice(on: .angle) == "incline" ? [.speed, .incline] : [.speed]
+        case bike.id, stairStepper.id:
+            [.level]
+        default:
+            []
+        }
+    }
+
     /// Walking or running, flat or inclined.
     ///
     /// Incline is a *variant*, not its own machine: `treadmill|angle=incline`
@@ -89,4 +106,18 @@ enum CardioCatalog {
         primary: .calves,
         loading: .cardio
     )
+}
+
+/// One machine setting a cardio log row can show. Stored on `CardioDials`.
+enum CardioDial: CaseIterable {
+    case speed, incline, level
+
+    /// The unit printed after the field, in the row's `.bpLabel()` style.
+    var unit: String {
+        switch self {
+        case .speed:   "mph"
+        case .incline: "%"
+        case .level:   "lvl"
+        }
+    }
 }

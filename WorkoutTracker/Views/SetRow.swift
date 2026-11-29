@@ -33,6 +33,10 @@ struct SetRow: View {
     /// a stair stepper never gets a distance box that would always sit empty.
     var showsDistance: Bool = false
 
+    /// The machine settings this cardio set asks for, from
+    /// `CardioCatalog.dials(for:)`. Empty for lifts and dial-less machines.
+    var dials: [CardioDial] = []
+
     let update: (SetKind) -> Void
     let delete: () -> Void
 
@@ -99,21 +103,62 @@ struct SetRow: View {
             unit("sec")
 
         case .cardio:
-            // Minutes, not mm:ss: nobody reads a treadmill to the second, and
-            // one number pad beats two. Time comes first because it's the one
-            // every machine has, so the column lines up across machines.
-            TextField("0", value: minutes, format: .number)
-                .keyboardType(.numberPad)
-                .bpField(width: 40)
-            unit("min")
+            // Dials sit on their own line under time and distance. A treadmill
+            // incline row (min, mi, mph, %) is four fields — too wide for an SE
+            // on one line, and wrapping only some machines would break the
+            // column that time lines up in.
+            VStack(alignment: .leading, spacing: BP.Space.xs) {
+                HStack(spacing: BP.Space.sm) {
+                    // Minutes, not mm:ss: nobody reads a treadmill to the second,
+                    // and one number pad beats two. Time comes first because
+                    // it's the one every machine has.
+                    TextField("0", value: minutes, format: .number)
+                        .keyboardType(.numberPad)
+                        .bpField(width: Self.cardioFieldWidth)
+                    unit("min")
 
-            if showsDistance {
-                separator("·")
-                TextField("0", value: miles, format: .number.precision(.fractionLength(0...2)))
-                    .keyboardType(.decimalPad)
-                    .bpField(width: 52)
-                unit("mi")
+                    if showsDistance {
+                        separator("·")
+                        TextField("0", value: miles, format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad)
+                            .bpField(width: Self.cardioFieldWidth)
+                        unit("mi")
+                    }
+                }
+
+                if !dials.isEmpty {
+                    HStack(spacing: BP.Space.sm) {
+                        ForEach(Array(dials.enumerated()), id: \.element) { index, dial in
+                            if index > 0 { separator("·") }
+                            dialField(dial)
+                            unit(dial.unit)
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    /// One width for every cardio box (time, distance, each dial), so the
+    /// two lines form clean columns whatever the machine: MI sits over %, and
+    /// MIN over MPH or LVL. Sized for the widest value, `12.25` miles.
+    private static let cardioFieldWidth: CGFloat = 52
+
+    @ViewBuilder
+    private func dialField(_ dial: CardioDial) -> some View {
+        switch dial {
+        case .speed:
+            TextField("0", value: dialValue(\.speed), format: .number.precision(.fractionLength(0...1)))
+                .keyboardType(.decimalPad)
+                .bpField(width: Self.cardioFieldWidth)
+        case .incline:
+            TextField("0", value: dialValue(\.incline), format: .number.precision(.fractionLength(0...1)))
+                .keyboardType(.decimalPad)
+                .bpField(width: Self.cardioFieldWidth)
+        case .level:
+            TextField("0", value: dialValue(\.level), format: .number)
+                .keyboardType(.numberPad)
+                .bpField(width: Self.cardioFieldWidth)
         }
     }
 
@@ -233,24 +278,41 @@ struct SetRow: View {
     /// losing the 34.
     private var minutes: Binding<Int> {
         Binding {
-            guard case .cardio(let seconds, _) = set.kind else { return 0 }
+            guard case .cardio(let seconds, _, _) = set.kind else { return 0 }
             return Int(seconds / 60)
         } set: { newValue in
-            guard case .cardio(let seconds, let meters) = set.kind else { return }
-            let leftover = seconds.truncatingRemainder(dividingBy: 60)
-            update(.cardio(seconds: Double(max(newValue, 0)) * 60 + leftover, meters: meters))
+            editCardio { seconds, _, _ in
+                seconds = Double(max(newValue, 0)) * 60 + seconds.truncatingRemainder(dividingBy: 60)
+            }
         }
     }
 
     /// Miles on screen, meters on disk — see `SetKind.cardio`.
     private var miles: Binding<Double> {
         Binding {
-            guard case .cardio(_, let meters) = set.kind else { return 0 }
+            guard case .cardio(_, let meters, _) = set.kind else { return 0 }
             return meters / WorkoutSet.metersPerMile
         } set: { newValue in
-            guard case .cardio(let seconds, _) = set.kind else { return }
-            update(.cardio(seconds: seconds, meters: max(newValue, 0) * WorkoutSet.metersPerMile))
+            editCardio { _, meters, _ in meters = max(newValue, 0) * WorkoutSet.metersPerMile }
         }
+    }
+
+    /// One machine setting. Negatives clamp to 0, which reads as "not set".
+    private func dialValue<V: Numeric & Comparable>(_ path: WritableKeyPath<CardioDials, V>) -> Binding<V> {
+        Binding {
+            guard case .cardio(_, _, let dials) = set.kind else { return .zero }
+            return dials[keyPath: path]
+        } set: { newValue in
+            editCardio { _, _, dials in dials[keyPath: path] = max(newValue, .zero) }
+        }
+    }
+
+    /// Rewrites one part of a cardio set and keeps the rest, so editing the
+    /// minutes can never drop the distance or the dials.
+    private func editCardio(_ change: (inout TimeInterval, inout Double, inout CardioDials) -> Void) {
+        guard case .cardio(var seconds, var meters, var dials) = set.kind else { return }
+        change(&seconds, &meters, &dials)
+        update(.cardio(seconds: seconds, meters: meters, dials: dials))
     }
 
     private var added: Binding<Double> {
