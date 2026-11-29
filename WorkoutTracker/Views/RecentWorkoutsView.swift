@@ -117,6 +117,8 @@ struct RecentWorkoutsView: View {
                 if workout.entries.volume > 0 {
                     Text("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
                         .bpLabel(BP.Color.textTertiary)
+                } else if let time = workout.entries.cardioOnlyTime {
+                    Text(time).bpLabel(BP.Color.textTertiary)
                 }
                 Spacer(minLength: 0)
                 Text("[>]")

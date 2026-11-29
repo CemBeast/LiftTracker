@@ -114,6 +114,8 @@ struct VariantConfiguratorView: View {
     /// "CHEST · WEIGHTED · ALSO FRONT DELTS, TRICEPS", or "QUADS + ADDUCTORS · …"
     /// when an option makes a second muscle a full target.
     private var subtitle: String {
+        // A machine's muscles are only a filing slot, never credited.
+        guard variant.loading != .cardio else { return LoadStyle.cardio.displayName.uppercased() }
         var parts = [variant.fullCredit.map { $0.displayName.uppercased() }.joined(separator: " + "),
                      variant.loading.displayName.uppercased()]
         if !variant.secondary.isEmpty {

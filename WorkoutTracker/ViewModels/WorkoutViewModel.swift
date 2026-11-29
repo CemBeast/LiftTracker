@@ -157,11 +157,12 @@ import Observation
     /// Catalog and custom lifts together, in `MuscleGroup.allCases` order —
     /// what the picker browses. A custom lift sits after the built-ins in its
     /// group, so the ones you made land at the bottom where you'd look for
-    /// something you added.
+    /// something you added. Cardio machines follow every muscle group;
+    /// `CatalogSearch` gives them their own section.
     var library: [Movement] {
         MuscleGroup.allCases.flatMap { group in
             (MovementCatalog.all + customMovements).filter { $0.primary == group }
-        }
+        } + CardioCatalog.all
     }
 
     /// Whether `name` is already taken by any lift, built-in or custom.

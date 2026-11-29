@@ -421,6 +421,8 @@ private struct DayPanel: View {
                      "\(entries.setCount) sets"]
         if entries.volume > 0 {
             parts.append("\(entries.volume.abbreviatedVolume) lb")
+        } else if let time = entries.cardioOnlyTime {
+            parts.append(time)
         }
         // Otherwise a half-done session reads like a short finished one.
         if day.workouts.contains(where: { $0.id == liveID }) {

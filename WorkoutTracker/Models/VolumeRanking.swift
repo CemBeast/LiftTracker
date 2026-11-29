@@ -89,14 +89,14 @@ extension Collection<Workout> {
     /// Movements with something to count in `metric`, biggest first. A tab
     /// never lists zero rows: planks aren't in REPS, plain pull-ups aren't in LB.
     func volumeRanking(by metric: VolumeMetric) -> [VolumeRank] {
-        Self.rank(loggedExercises.map { ($0, $0.allSets) }, by: metric)
+        Self.rank(loggedExercises.map { ($0, $0.liftingSets) }, by: metric)
     }
 
     /// Every tab from one fold of history. `loggedExercises` walks every set
     /// you've logged, so the screen calls this once per render instead of
     /// ranking tab by tab (which re-folded history dozens of times a render).
     var volumeRankings: [VolumeMetric: [VolumeRank]] {
-        let exercises = loggedExercises.map { ($0, $0.allSets) }
+        let exercises = loggedExercises.map { ($0, $0.liftingSets) }
         return Dictionary(uniqueKeysWithValues: VolumeMetric.allCases.map {
             ($0, Self.rank(exercises, by: $0))
         })
@@ -137,22 +137,29 @@ extension LoggedExercise {
     var allSets: [WorkoutSet] {
         variants.flatMap { $0.sessions.flatMap(\.sets) }
     }
+
+    /// `allSets` minus cardio — what Total Volume ranks. Without this a
+    /// treadmill would top the SETS tab with every bout counted as a set.
+    var liftingSets: [WorkoutSet] {
+        allSets.filter { $0.kind.loadStyle != .cardio }
+    }
 }
 
 extension Collection<WorkoutSet> {
 
     /// Weighted and bodyweight reps, assisted included: you still did them.
-    /// Holds have none.
+    /// Holds and cardio have none.
     var reps: Int {
         reduce(0) { total, set in
             switch set.kind {
             case .weighted(_, let reps), .bodyweight(let reps, _): total + reps
-            case .timed:                                            total
+            case .timed, .cardio:                                   total
             }
         }
     }
 
-    /// Seconds held, whatever was on you while holding.
+    /// Seconds held, whatever was on you while holding. Cardio minutes are
+    /// not holds and stay out.
     var seconds: TimeInterval {
         reduce(0) { total, set in
             if case .timed(let seconds, _) = set.kind { total + seconds } else { total }

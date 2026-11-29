@@ -51,10 +51,13 @@ extension Collection<ExerciseEntry> {
     /// front delts — and four of close-grip bench is 4 chest and 4 triceps.
     ///
     /// Every logged set counts — there's no warm-up flag yet, so logging
-    /// warm-ups inflates these.
+    /// warm-ups inflates these. Cardio counts nowhere: a treadmill's `primary`
+    /// is only a filing slot (see `CardioCatalog`), and this is the one place
+    /// recovery and weekly sets both read from, so skipping it here keeps
+    /// cardio off the muscle map and out of Weekly Sets.
     var setsByMuscle: [MuscleGroup: Double] {
         var sets: [MuscleGroup: Double] = [:]
-        for entry in self {
+        for entry in self where entry.exercise.loading != .cardio {
             let count = Double(entry.sets.count)
             guard count > 0 else { continue }
             let full = entry.exercise.fullCredit

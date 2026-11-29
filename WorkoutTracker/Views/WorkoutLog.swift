@@ -161,7 +161,7 @@ struct WorkoutLog: View {
                     // switches isn't on screen, and clearing a belt weight you
                     // can't see is exactly the silent edit this is meant to
                     // replace.
-                    if isExpanded, entry.exercise.loading != .external {
+                    if isExpanded, entry.exercise.loading.takesAddedWeight {
                         let isOpen = showsWeightColumn(for: entry)
                         Button {
                             toggleWeightColumn(for: entry, isOpen: isOpen)
@@ -213,6 +213,7 @@ struct WorkoutLog: View {
 
                 ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in
                     SetRow(number: index + 1, set: set, showsAdded: showsWeight,
+                           showsDistance: CardioCatalog.tracksDistance.contains(entry.exercise.movementID),
                            update: { kind in
                                edit { $0.updateSet(set.id, inEntry: entry.id, to: kind) }
                            },
@@ -239,7 +240,10 @@ struct WorkoutLog: View {
         HStack {
             Text("Sets \(String(format: "%02d", entry.sets.count))").bpLabel(BP.Color.textTertiary)
             Spacer()
-            if [entry].volume > 0 {
+            if entry.exercise.loading == .cardio {
+                Text(entry.sets.cardioTotal)
+                    .bpLabel(BP.Color.textTertiary)
+            } else if [entry].volume > 0 {
                 Text("Vol \([entry].volume.formatted(.number.precision(.fractionLength(0)))) lb")
                     .bpLabel(BP.Color.textTertiary)
             }
@@ -300,6 +304,7 @@ struct WorkoutLog: View {
             case .external:   kind = .weighted(weight: 0, reps: 0)
             case .bodyweight: kind = .bodyweight(reps: 0)
             case .timed:      kind = .timed(seconds: 0)
+            case .cardio:     kind = .cardio(seconds: 0)
             }
         }
         edit { $0.addSet(kind, toEntry: entry.id) }

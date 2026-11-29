@@ -107,11 +107,14 @@ struct LiftProgress {
         let performed = logged.flatMap(\.sets).map(\.kind).filter(\.wasPerformed)
         guard let style = performed.dominantLoadStyle else { return nil }
         if mode != nil && style == .external { return nil }
+        // Cardio gets its own chart (pace, minutes) later; e1RM and reps say
+        // nothing about a treadmill.
+        if style == .cardio { return nil }
 
         unit = switch style {
         case .external:   .estimatedMax
         case .bodyweight: .reps
-        case .timed:      .seconds
+        case .timed, .cardio: .seconds
         }
         let plotsLoad = mode == .loaded
         metric = plotsLoad ? .load : unit
@@ -189,6 +192,11 @@ struct LiftProgress {
                 top = seconds
                 added = load
                 amount = seconds
+            case .cardio(let seconds, _):
+                // Unreachable — `init` turns cardio away — but total.
+                top = seconds
+                added = 0
+                amount = seconds
             }
         }
 
@@ -215,6 +223,7 @@ extension SetKind {
         case .weighted(_, let reps):   reps > 0
         case .bodyweight(let reps, _): reps > 0
         case .timed(let seconds, _):   seconds > 0
+        case .cardio(let seconds, _):  seconds > 0
         }
     }
 }

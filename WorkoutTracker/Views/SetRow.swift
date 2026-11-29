@@ -28,6 +28,11 @@ struct SetRow: View {
     /// Switched by the `[+WT]`/`[−WT]` button in the exercise's header.
     let showsAdded: Bool
 
+    /// Whether a cardio set shows its miles field. Comes from the machine
+    /// (`CardioCatalog.tracksDistance`), which the set itself doesn't know —
+    /// a stair stepper never gets a distance box that would always sit empty.
+    var showsDistance: Bool = false
+
     let update: (SetKind) -> Void
     let delete: () -> Void
 
@@ -92,6 +97,23 @@ struct SetRow: View {
                 .keyboardType(.numberPad)
                 .bpField(width: 62)
             unit("sec")
+
+        case .cardio:
+            // Minutes, not mm:ss: nobody reads a treadmill to the second, and
+            // one number pad beats two. Time comes first because it's the one
+            // every machine has, so the column lines up across machines.
+            TextField("0", value: minutes, format: .number)
+                .keyboardType(.numberPad)
+                .bpField(width: 40)
+            unit("min")
+
+            if showsDistance {
+                separator("·")
+                TextField("0", value: miles, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .bpField(width: 52)
+                unit("mi")
+            }
         }
     }
 
@@ -182,7 +204,7 @@ struct SetRow: View {
             switch set.kind {
             case .weighted(_, let reps):   return reps
             case .bodyweight(let reps, _): return reps
-            case .timed:                   return 0
+            case .timed, .cardio:          return 0
             }
         } set: { newValue in
             switch set.kind {
@@ -190,8 +212,8 @@ struct SetRow: View {
                 update(.weighted(weight: weight, reps: newValue))
             case .bodyweight(_, let added):
                 update(.bodyweight(reps: newValue, added: added))
-            case .timed:
-                break   // timed sets have no reps
+            case .timed, .cardio:
+                break   // timed and cardio sets have no reps
             }
         }
     }
@@ -203,6 +225,31 @@ struct SetRow: View {
         } set: { newValue in
             guard case .timed(_, let added) = set.kind else { return }
             update(.timed(seconds: newValue, added: added))
+        }
+    }
+
+    /// Whole minutes. Writing keeps any leftover seconds, so a watch import
+    /// of 20:34 that you bump to 25 min stays 25:34 instead of silently
+    /// losing the 34.
+    private var minutes: Binding<Int> {
+        Binding {
+            guard case .cardio(let seconds, _) = set.kind else { return 0 }
+            return Int(seconds / 60)
+        } set: { newValue in
+            guard case .cardio(let seconds, let meters) = set.kind else { return }
+            let leftover = seconds.truncatingRemainder(dividingBy: 60)
+            update(.cardio(seconds: Double(max(newValue, 0)) * 60 + leftover, meters: meters))
+        }
+    }
+
+    /// Miles on screen, meters on disk — see `SetKind.cardio`.
+    private var miles: Binding<Double> {
+        Binding {
+            guard case .cardio(_, let meters) = set.kind else { return 0 }
+            return meters / WorkoutSet.metersPerMile
+        } set: { newValue in
+            guard case .cardio(let seconds, _) = set.kind else { return }
+            update(.cardio(seconds: seconds, meters: max(newValue, 0) * WorkoutSet.metersPerMile))
         }
     }
 

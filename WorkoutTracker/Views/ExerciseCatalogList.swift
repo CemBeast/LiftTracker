@@ -24,9 +24,9 @@ struct ExerciseCatalogList<Footer: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: BP.Space.lg) {
-                ForEach(sections, id: \.group) { section in
+                ForEach(sections, id: \.id) { section in
                     VStack(alignment: .leading, spacing: BP.Space.sm) {
-                        Text(section.group.displayName)
+                        Text(section.title)
                             .bpLabel()
 
                         // One panel per muscle group, rows divided by faint
@@ -128,7 +128,9 @@ struct CatalogMatch {
 }
 
 struct CatalogSection {
-    let group: MuscleGroup
+    /// A muscle group's raw value, or `"cardio"`.
+    let id: String
+    let title: String
     let matches: [CatalogMatch]
 }
 
@@ -136,14 +138,27 @@ enum CatalogSearch {
 
     /// Grouped in the order `groups` lists them, with empty groups dropped so
     /// searching doesn't leave a page of bare headers.
+    ///
+    /// Cardio is never filed under a muscle — a treadmill's `primary` is only
+    /// a slot (see `CardioCatalog`) — so it gets one CARDIO section after the
+    /// muscles, whatever `groups` says. Last rather than first because most
+    /// of what you add is lifts; a warm-up is one scroll or a search away.
     static func sections(of library: [Movement], in groups: [MuscleGroup],
                          matching query: String) -> [CatalogSection] {
-        groups.compactMap { group in
-            let matches = library
+        let lifts = library.filter { $0.loading != .cardio }
+        let muscles: [CatalogSection] = groups.compactMap { group in
+            let matches = lifts
                 .filter { $0.primary == group }
                 .compactMap { match($0, query: query) }
-            return matches.isEmpty ? nil : CatalogSection(group: group, matches: matches)
+            return matches.isEmpty ? nil
+                : CatalogSection(id: group.rawValue, title: group.displayName, matches: matches)
         }
+
+        let cardio = library
+            .filter { $0.loading == .cardio }
+            .compactMap { match($0, query: query) }
+        guard !cardio.isEmpty else { return muscles }
+        return muscles + [CatalogSection(id: "cardio", title: "Cardio", matches: cardio)]
     }
 
     /// Matches the movement's own name first, then the names its options

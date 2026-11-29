@@ -36,6 +36,8 @@ enum LoadStyle: String, Codable, Hashable, CaseIterable {
     case bodyweight
     /// A duration, plus the same optional load.
     case timed
+    /// A duration and an optional distance — no load, no muscle credit.
+    case cardio
 }
 
 /// One knob a movement can expose.
@@ -458,11 +460,18 @@ extension AxisKind {
 }
 
 extension LoadStyle {
+
+    /// Whether sets of this style can carry a belt load — the `[+WT]` button.
+    var takesAddedWeight: Bool {
+        self == .bodyweight || self == .timed
+    }
+
     var displayName: String {
         switch self {
         case .external:   "Weighted"
         case .bodyweight: "Bodyweight"
         case .timed:      "Timed"
+        case .cardio:     "Cardio"
         }
     }
 
@@ -472,6 +481,7 @@ extension LoadStyle {
         case .external:   "WT"
         case .bodyweight: "BW"
         case .timed:      "TIME"
+        case .cardio:     "CARDIO"
         }
     }
 }

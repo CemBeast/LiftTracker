@@ -37,8 +37,12 @@ enum MovementCatalog {
         byID[id]
     }
 
+    /// Cardio machines included, so a logged Incline Treadmill resolves back
+    /// to Treadmill for its name and can be swapped flat ↔ incline mid-session.
+    /// `uniqueKeysWithValues` also traps at launch if a machine id ever
+    /// collides with a lift's.
     private static let byID: [String: Movement] =
-        Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        Dictionary(uniqueKeysWithValues: (all + CardioCatalog.all).map { ($0.id, $0) })
 
     /// Everything, re-grouped into `MuscleGroup.allCases` order so the picker
     /// gets the same anatomical ordering it already uses for splits.

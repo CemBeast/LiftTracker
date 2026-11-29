@@ -99,15 +99,29 @@ struct ExerciseDetailView: View {
     /// Label/value rows in one panel — a spec sheet, not a form.
     private func facts(for movement: Movement) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            fact("Main", movement.primary.displayName)
-            BPRule(faint: true)
-            fact("Also", movement.secondary.isEmpty
-                 ? "—"
-                 : movement.secondary.map(\.displayName).joined(separator: " · "))
-            BPRule(faint: true)
-            fact("Sets", movement.loading.displayName)
+            if movement.loading == .cardio {
+                // A machine's muscles are only a filing slot and never
+                // credited, so they aren't printed as if they were.
+                fact("Sets", movement.loading.displayName)
+                BPRule(faint: true)
+                fact("Logs", CardioCatalog.tracksDistance.contains(movement.id)
+                     ? "Time · Distance" : "Time")
+            } else {
+                liftFacts(for: movement)
+            }
         }
         .bpPanel(padding: 0)
+    }
+
+    @ViewBuilder
+    private func liftFacts(for movement: Movement) -> some View {
+        fact("Main", movement.primary.displayName)
+        BPRule(faint: true)
+        fact("Also", movement.secondary.isEmpty
+             ? "—"
+             : movement.secondary.map(\.displayName).joined(separator: " · "))
+        BPRule(faint: true)
+        fact("Sets", movement.loading.displayName)
     }
 
     private func fact(_ label: String, _ value: String) -> some View {

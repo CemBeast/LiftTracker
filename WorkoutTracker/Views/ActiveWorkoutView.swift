@@ -65,6 +65,8 @@ struct ActiveWorkoutView: View {
         var parts = ["\(exercises) EX", "\(sets) SETS"]
         if workout.entries.volume > 0 {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) LB")
+        } else if let time = workout.entries.cardioOnlyTime {
+            parts.append(time)
         }
         return parts.joined(separator: " · ")
     }

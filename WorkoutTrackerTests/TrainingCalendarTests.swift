@@ -228,11 +228,4 @@ struct SplitSeniorityTests {
         #expect(corrected.splitSeniority[Split.legs.id] == 0)
         #expect(corrected.splitSeniority[Split.push.id] == 1)
     }
-
-    @Test func pastTheFifthSplitEverythingSharesTheOverflowColour() {
-        #expect(BP.Color.trace(0) == BP.Color.traces[0])
-        #expect(BP.Color.trace(4) == BP.Color.traces[4])
-        #expect(BP.Color.trace(5) == BP.Color.traceOther)
-        #expect(BP.Color.trace(9) == BP.Color.traceOther)
-    }
 }

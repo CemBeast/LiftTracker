@@ -147,7 +147,9 @@ struct ExerciseEditorView: View {
             Text("Set Type").bpLabel()
 
             BPFlow {
-                ForEach(LoadStyle.allCases, id: \.self) { style in
+                // No custom cardio yet: it would need its own distance flag,
+                // and custom machines are deferred in the cardio plan.
+                ForEach(LoadStyle.allCases.filter { $0 != .cardio }, id: \.self) { style in
                     BPChip(label: style.displayName, isActive: loading == style) {
                         loading = style
                     }

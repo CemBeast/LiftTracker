@@ -162,6 +162,8 @@ struct WorkoutDetailView: View {
         var parts = ["\(workout.entries.count) ex", "\(workout.entries.setCount) sets"]
         if workout.entries.volume > 0 {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
+        } else if let time = workout.entries.cardioOnlyTime {
+            parts.append(time)
         }
         if draft != nil { parts.insert("Editing", at: 0) }
         return parts.joined(separator: " · ")

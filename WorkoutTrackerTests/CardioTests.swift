@@ -1,0 +1,147 @@
+//
+//  CardioTests.swift
+//  WorkoutTrackerTests
+//
+
+import Foundation
+import Testing
+@testable import WorkoutTracker
+
+/// Cardio is stored like a lift but must never be *counted* like one. These
+/// pin both halves: the set survives disk, and it stays out of every lifting
+/// aggregate.
+@MainActor
+struct CardioTests {
+
+    private func roundTrip(_ kind: SetKind) throws -> SetKind {
+        try JSONDecoder().decode(SetKind.self, from: JSONEncoder().encode(kind))
+    }
+
+    private func entry(_ movement: Movement, _ kinds: [SetKind]) -> ExerciseEntry {
+        ExerciseEntry(exercise: movement.defaultVariant, sets: kinds.map { WorkoutSet(kind: $0) })
+    }
+
+    private let walk = SetKind.cardio(seconds: 1200, meters: 1609.344 * 1.5)
+
+    // MARK: - Persistence
+
+    @Test func cardioSurvivesARoundTrip() throws {
+        #expect(try roundTrip(walk) == walk)
+        #expect(try roundTrip(.cardio(seconds: 600)) == .cardio(seconds: 600))
+    }
+
+    /// A future import (or a hand-written file) may leave distance off.
+    @Test func missingDistanceDecodesAsZero() throws {
+        let kind = try JSONDecoder().decode(SetKind.self, from: Data(#"{"cardio":{"seconds":900}}"#.utf8))
+        #expect(kind == .cardio(seconds: 900, meters: 0))
+    }
+
+    // MARK: - Summary
+
+    @Test func summaryReadsTimeThenDistance() {
+        #expect(WorkoutSet(kind: walk).summary == "20:00 · 1.5 mi")
+        #expect(WorkoutSet(kind: .cardio(seconds: 900)).summary == "15:00")
+        #expect(WorkoutSet(kind: .cardio(seconds: 3900)).summary == "1:05:00")
+    }
+
+    // MARK: - Shape
+
+    @Test func cardioTakesNoLoad() {
+        #expect(walk.takesAddedWeight == false)
+        #expect(walk.added == 0)
+        #expect(walk.settingAdded(45) == walk)
+        #expect(walk.loadStyle == .cardio)
+        #expect(SetKind.weighted(weight: 135, reps: 8).recast(to: .cardio) == .cardio(seconds: 0))
+    }
+
+    // MARK: - Kept out of lifting stats
+
+    @Test func cardioAddsNoVolume() {
+        #expect([entry(CardioCatalog.treadmill, [walk])].volume == 0)
+    }
+
+    @Test func cardioCreditsNoMuscle() {
+        let sets = [entry(CardioCatalog.treadmill, [walk, walk]),
+                    entry(CardioCatalog.stairStepper, [walk])].setsByMuscle
+        #expect(sets.isEmpty)
+    }
+
+    @Test func cardioStaysOutOfTotalVolume() {
+        let workout = Workout(date: .now,
+                              entries: [entry(CardioCatalog.bike, [walk, walk, walk]),
+                                        entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])],
+                              split: Split(name: "Push", muscleGroups: [.chest]))
+
+        for metric in VolumeMetric.allCases {
+            #expect([workout].volumeRanking(by: metric).allSatisfy { $0.exercise.name != "Bike" })
+        }
+    }
+
+    @Test func footerTotalsTimeAndDistance() {
+        let sets = [WorkoutSet(kind: walk), WorkoutSet(kind: .cardio(seconds: 900))]
+        #expect(sets.cardioTotal == "Total 35:00 · 1.5 mi")
+        #expect([WorkoutSet(kind: .cardio(seconds: 600))].cardioTotal == "Total 10:00")
+    }
+
+    // MARK: - Picker
+
+    private var library: [Movement] { MovementCatalog.all + CardioCatalog.all }
+
+    /// A push day's picker still offers cardio, because a warm-up doesn't
+    /// belong to a muscle group, and no machine is filed under one.
+    @Test func cardioGetsItsOwnSectionLast() {
+        let sections = CatalogSearch.sections(of: library, in: [.chest, .triceps], matching: "")
+
+        #expect(sections.last?.id == "cardio")
+        #expect(sections.last?.matches.count == CardioCatalog.all.count)
+        for section in sections.dropLast() {
+            #expect(section.matches.allSatisfy { $0.movement.loading != .cardio })
+        }
+    }
+
+    @Test func searchFindsAMachineAndDropsEmptySections() {
+        let sections = CatalogSearch.sections(of: library, in: MuscleGroup.allCases, matching: "tread")
+        #expect(sections.map(\.id) == ["cardio"])
+
+        let none = CatalogSearch.sections(of: library, in: MuscleGroup.allCases, matching: "bench")
+        #expect(none.allSatisfy { $0.id != "cardio" })
+    }
+
+    // MARK: - Incline
+
+    /// Flat keeps the bare key, so treadmill history from before the axis
+    /// existed is still the same exercise; incline gets its own.
+    @Test func inclineIsATreadmillVariant() {
+        let flat = CardioCatalog.treadmill.defaultVariant
+        let incline = CardioCatalog.treadmill.variant([.angle: "incline"])
+
+        #expect(flat.id == "treadmill")
+        #expect(flat.name == "Treadmill")
+        #expect(incline.id == "treadmill|angle=incline")
+        #expect(incline.name == "Incline Treadmill")
+        #expect(incline.loading == .cardio)
+        #expect(incline.movementID == flat.movementID)
+    }
+
+    // MARK: - Session readout
+
+    @Test func cardioOnlySessionsReadAsTime() {
+        let cardio = [entry(CardioCatalog.bike, [walk]), entry(CardioCatalog.jumpRope, [.cardio(seconds: 600)])]
+        #expect(cardio.cardioOnlyTime == "30:00")
+
+        let mixed = cardio + [entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])]
+        #expect(mixed.cardioOnlyTime == nil)
+        #expect([ExerciseEntry]().cardioOnlyTime == nil)
+    }
+
+    // MARK: - Catalog
+
+    @Test func catalogIsAllCardioWithUniqueIDs() {
+        #expect(CardioCatalog.all.allSatisfy { $0.loading == .cardio })
+        #expect(Set(CardioCatalog.all.map(\.id)).count == CardioCatalog.all.count)
+        // Must not collide with a lift's id, or the two would share history.
+        #expect(Set(CardioCatalog.all.map(\.id)).isDisjoint(with: MovementCatalog.all.map(\.id)))
+        #expect(CardioCatalog.all.allSatisfy { MovementCatalog.movement(id: $0.id) == $0 })
+        #expect(CardioCatalog.tracksDistance.isSubset(of: Set(CardioCatalog.all.map(\.id))))
+    }
+}

@@ -36,7 +36,7 @@ struct ExerciseIndexView: View {
 
     private var subtitle: String {
         guard !exercises.isEmpty else { return "Nothing logged yet" }
-        let groups = sections.count
+        let groups = sections.filter { $0.id != "cardio" }.count
         return "\(exercises.count) exercises · \(groups) muscle \(groups == 1 ? "group" : "groups")"
     }
 
@@ -45,9 +45,9 @@ struct ExerciseIndexView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: BP.Space.lg) {
-                ForEach(sections, id: \.group) { section in
+                ForEach(sections, id: \.id) { section in
                     VStack(alignment: .leading, spacing: BP.Space.sm) {
-                        Text(section.group.displayName).bpLabel()
+                        Text(section.title).bpLabel()
 
                         ExerciseIndexPanel(items: section.exercises) { exercise in
                             NavigationLink {
@@ -93,13 +93,17 @@ struct ExerciseIndexView: View {
 
     /// Grouped in the catalog's own muscle order, empty groups dropped — the
     /// same shape `ExercisePickerView.sections` builds, so the two screens
-    /// always agree about where a lift lives.
-    private var sections: [(group: MuscleGroup, exercises: [LoggedExercise])] {
-        let byGroup = Dictionary(grouping: exercises, by: \.primary)
-        return MuscleGroup.allCases.compactMap { group in
+    /// always agree about where a lift lives — cardio included, in its own
+    /// section after the muscles.
+    private var sections: [(id: String, title: String, exercises: [LoggedExercise])] {
+        let lifts = exercises.filter { $0.loading != .cardio }
+        let byGroup = Dictionary(grouping: lifts, by: \.primary)
+        let muscles = MuscleGroup.allCases.compactMap { group -> (id: String, title: String, exercises: [LoggedExercise])? in
             guard let matches = byGroup[group], !matches.isEmpty else { return nil }
-            return (group, matches)
+            return (group.rawValue, group.displayName, matches)
         }
+        let cardio = exercises.filter { $0.loading == .cardio }
+        return cardio.isEmpty ? muscles : muscles + [("cardio", "Cardio", cardio)]
     }
 }
 

@@ -36,14 +36,15 @@ struct RepRecords: Equatable {
     /// progress chart: −40 sits above −60.
     let rows: [Row]
 
-    /// `nil` when nothing in `sessions` was performed — no table to draw.
+    /// `nil` when nothing in `sessions` was performed — no table to draw —
+    /// and for cardio, which has no load to key a row on.
     ///
     /// Like `LiftProgress`, a variant with mixed set shapes (hand-edited or
     /// legacy history) keeps the most common one; reps and seconds can't
     /// share a column.
     init?(sessions: [LoggedSession]) {
         let performed = sessions.flatMap(\.sets).map(\.kind).filter(\.wasPerformed)
-        guard let style = performed.dominantLoadStyle else { return nil }
+        guard let style = performed.dominantLoadStyle, style != .cardio else { return nil }
         self.style = style
 
         struct Tally { var best: Double; var bestDate: Date; var last: Double; var lastDate: Date }
@@ -123,6 +124,7 @@ private extension SetKind {
         case .weighted(let weight, _):    weight
         case .bodyweight(_, let added):   added
         case .timed(_, let added):        added
+        case .cardio:                     0
         }
     }
 
@@ -132,6 +134,7 @@ private extension SetKind {
         case .weighted(_, let reps):      Double(reps)
         case .bodyweight(let reps, _):    Double(reps)
         case .timed(let seconds, _):      seconds
+        case .cardio(let seconds, _):     seconds
         }
     }
 }

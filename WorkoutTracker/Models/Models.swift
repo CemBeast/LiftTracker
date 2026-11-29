@@ -144,6 +144,15 @@ enum SetKind: Codable, Equatable {
     case weighted(weight: Double, reps: Int)
     case timed(seconds: TimeInterval, added: Double = 0)
     case bodyweight(reps: Int, added: Double = 0)
+    /// A cardio bout: how long, and how far. `meters` is 0 when the machine has
+    /// no distance (stair stepper, jump rope) or you didn't note it.
+    ///
+    /// Distance is stored in meters — HealthKit's unit — and only converted to
+    /// miles for display, so an Apple Watch import lands without a conversion
+    /// step or a rounding drift between the two. More fields (avg heart rate,
+    /// machine settings) can join later the same way `added` did: read with
+    /// `decodeIfPresent`, so older files keep loading.
+    case cardio(seconds: TimeInterval, meters: Double = 0)
 }
 
 // MARK: - Persistence
@@ -155,10 +164,11 @@ enum SetKind: Codable, Equatable {
 
 extension SetKind {
 
-    private enum CaseKey: String, CodingKey { case weighted, timed, bodyweight }
+    private enum CaseKey: String, CodingKey { case weighted, timed, bodyweight, cardio }
     private enum WeightedKey: String, CodingKey { case weight, reps }
     private enum TimedKey: String, CodingKey { case seconds, added }
     private enum BodyweightKey: String, CodingKey { case reps, added }
+    private enum CardioKey: String, CodingKey { case seconds, meters }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CaseKey.self)
@@ -172,6 +182,9 @@ extension SetKind {
         } else if let fields = try? container.nestedContainer(keyedBy: BodyweightKey.self, forKey: .bodyweight) {
             self = .bodyweight(reps:  try fields.decode(Int.self, forKey: .reps),
                                added: try fields.decodeIfPresent(Double.self, forKey: .added) ?? 0)
+        } else if let fields = try? container.nestedContainer(keyedBy: CardioKey.self, forKey: .cardio) {
+            self = .cardio(seconds: try fields.decode(TimeInterval.self, forKey: .seconds),
+                           meters:  try fields.decodeIfPresent(Double.self, forKey: .meters) ?? 0)
         } else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "Unrecognised set kind")
@@ -197,6 +210,11 @@ extension SetKind {
             var fields = container.nestedContainer(keyedBy: BodyweightKey.self, forKey: .bodyweight)
             try fields.encode(reps, forKey: .reps)
             try fields.encode(added, forKey: .added)
+
+        case .cardio(let seconds, let meters):
+            var fields = container.nestedContainer(keyedBy: CardioKey.self, forKey: .cardio)
+            try fields.encode(seconds, forKey: .seconds)
+            try fields.encode(meters, forKey: .meters)
         }
     }
 }
@@ -210,13 +228,18 @@ extension SetKind {
         case .weighted:               0
         case .timed(_, let added):    added
         case .bodyweight(_, let added): added
+        case .cardio:                 0
         }
     }
 
-    /// Whether this set has anywhere to put a belt. False for weighted sets:
-    /// the stack already *is* the load, so the log row offers no `[+WT]`.
+    /// Whether this set has anywhere to put a belt. False for weighted sets
+    /// (the stack already *is* the load, so the log row offers no `[+WT]`) and
+    /// for cardio, which has no load at all.
     var takesAddedWeight: Bool {
-        if case .weighted = self { false } else { true }
+        switch self {
+        case .weighted, .cardio:   false
+        case .timed, .bodyweight:  true
+        }
     }
 
     /// Which shape this set is, so a variant swap can tell whether the log rows
@@ -226,6 +249,7 @@ extension SetKind {
         case .weighted:   .external
         case .bodyweight: .bodyweight
         case .timed:      .timed
+        case .cardio:     .cardio
         }
     }
 
@@ -242,13 +266,14 @@ extension SetKind {
         let reps = switch self {
         case .weighted(_, let reps):   reps
         case .bodyweight(let reps, _): reps
-        case .timed:                   0
+        case .timed, .cardio:          0
         }
 
         return switch loading {
         case .external:   .weighted(weight: 0, reps: reps)
         case .bodyweight: .bodyweight(reps: reps)
         case .timed:      .timed(seconds: 0)
+        case .cardio:     .cardio(seconds: 0)
         }
     }
 
@@ -270,6 +295,7 @@ extension SetKind {
         case .weighted:                 self
         case .timed(let seconds, _):    .timed(seconds: seconds, added: value)
         case .bodyweight(let reps, _):  .bodyweight(reps: reps, added: value)
+        case .cardio:                   self
         }
     }
 }
@@ -297,7 +323,28 @@ struct WorkoutSet: Identifiable, Codable, Equatable {
             let time = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
             guard added != 0 else { return time }
             return "\(Self.addedText(added)) · \(time)"
+
+        case .cardio(let seconds, let meters):
+            // Time first, matching the log row: it's the field every machine has.
+            let time = Self.cardioTime(seconds)
+            guard meters > 0 else { return time }
+            return "\(time) · \(Self.milesText(meters))"
         }
+    }
+
+    /// Cardio runs long, so it gets hours once it needs them: `25:00`, `1:05:00`.
+    static func cardioTime(_ seconds: TimeInterval) -> String {
+        let pattern: Duration.TimeFormatStyle.Pattern =
+            seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return Duration.seconds(seconds).formatted(.time(pattern: pattern))
+    }
+
+    static let metersPerMile = 1609.344
+
+    /// `3.1 mi` — two decimals at most, which is as fine as a treadmill reads.
+    static func milesText(_ meters: Double) -> String {
+        let miles = (meters / metersPerMile).formatted(.number.precision(.fractionLength(0...2)))
+        return "\(miles) mi"
     }
 
     private static func repsText(_ reps: Int) -> String {
@@ -448,15 +495,27 @@ extension Collection<WorkoutSet> {
     /// Assisted sets count 0, not a negative: lb measures what you loaded, and
     /// an assisted pull-up is bodyweight work that still counts as sets and
     /// reps. The −60 stays stored and shown on the set row. Timed sets
-    /// contribute nothing either way, since there are no reps to multiply by.
+    /// contribute nothing either way, since there are no reps to multiply by,
+    /// and cardio never counts toward volume.
     var volume: Double {
         reduce(0) { total, set in
             switch set.kind {
             case .weighted(let weight, let reps):   total + weight * Double(reps)
             case .bodyweight(let reps, let added):  total + Swift.max(added, 0) * Double(reps)
-            case .timed:                            total
+            case .timed, .cardio:                   total
             }
         }
+    }
+
+    /// `Total 35:00 · 3.2 mi` — a cardio entry's footer. Distance is left off
+    /// when none was logged, same as the set summary.
+    var cardioTotal: String {
+        var seconds = 0.0, meters = 0.0
+        for set in self {
+            if case .cardio(let s, let m) = set.kind { seconds += s; meters += m }
+        }
+        let time = WorkoutSet.cardioTime(seconds)
+        return "Total " + (meters > 0 ? "\(time) · \(WorkoutSet.milesText(meters))" : time)
     }
 
     /// `3 sets · 3,030 lb` — the line under a collapsed exercise, enough to
@@ -484,6 +543,16 @@ extension Collection<ExerciseEntry> {
 
     var setCount: Int {
         reduce(0) { $0 + $1.sets.count }
+    }
+
+    /// `1:05:00` when every entry is cardio — what a cardio-only session's
+    /// readout shows where a lifting one shows LB. `nil` for an empty or
+    /// mixed session: a lift day with a warm-up walk keeps its LB figure.
+    var cardioOnlyTime: String? {
+        guard !isEmpty, allSatisfy({ $0.exercise.loading == .cardio }) else { return nil }
+        return WorkoutSet.cardioTime(flatMap(\.sets).reduce(0) { total, set in
+            if case .cardio(let seconds, _) = set.kind { total + seconds } else { total }
+        })
     }
 }
 
@@ -568,6 +637,8 @@ struct LoggedExercise: Identifiable {
     let id: String
     let name: String
     let primary: MuscleGroup
+    /// So the index can file a machine under CARDIO instead of its `primary`.
+    let loading: LoadStyle
     /// Newest-trained first. Never empty.
     let variants: [LoggedVariant]
 
@@ -646,6 +717,7 @@ extension Collection<Workout> {
             return LoggedExercise(id: key,
                                   name: movement?.name ?? bucket.sample.name,
                                   primary: movement?.primary ?? bucket.sample.primary,
+                                  loading: bucket.sample.loading,
                                   variants: variants.recencyRanked)
         }
         .recencyRanked
