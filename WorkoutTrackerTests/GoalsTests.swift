@@ -81,4 +81,72 @@ struct GoalsTests {
         let goals = try decode(#"{"weeklySets":{"tail":4,"chest":12}}"#)
         #expect(goals.weeklySetGoal(for: .chest) == 12)
     }
+
+    // MARK: Body goals
+
+    private func point(_ day: Double, _ value: Double) -> MeasurementPoint {
+        MeasurementPoint(entry: UUID(), date: Date(timeIntervalSince1970: day * 86_400), value: value)
+    }
+
+    @Test func bodyGoalsStartUnsetAndRoundTrip() throws {
+        var goals = Goals()
+        #expect(goals.bodyWeight == nil && goals.bodyFat == nil)
+        goals.setBodyGoal(175, for: .weight, now: Date(timeIntervalSince1970: 0))
+        let back = try JSONDecoder().decode(Goals.self, from: JSONEncoder().encode(goals))
+        #expect(back.bodyWeight == BodyTarget(target: 175, setOn: Date(timeIntervalSince1970: 0)))
+        #expect(back.weeklyCardioMinutes == 150)
+    }
+
+    @Test func adjustingKeepsSetOnClearingDropsIt() {
+        var goals = Goals()
+        goals.setBodyGoal(175, for: .weight, now: Date(timeIntervalSince1970: 0))
+        goals.setBodyGoal(172, for: .weight, now: Date(timeIntervalSince1970: 999))
+        #expect(goals.bodyWeight?.setOn == Date(timeIntervalSince1970: 0))
+        #expect(goals.bodyWeight?.target == 172)
+
+        goals.setBodyGoal(nil, for: .weight)
+        #expect(goals.bodyWeight == nil)
+        goals.setBodyGoal(5, for: .weight)   // out of range
+        #expect(goals.bodyWeight == nil)
+        goals.setBodyGoal(12, for: .waist)   // not a body-goal site
+        #expect(goals.bodyGoal(for: .waist) == nil)
+    }
+
+    @Test func badBodyGoalCostsOnlyItself() throws {
+        let goals = try decode(#"{"weeklyCardioMinutes":90,"bodyWeight":{"target":5000,"setOn":0},"bodyFat":"junk"}"#)
+        #expect(goals.weeklyCardioMinutes == 90)
+        #expect(goals.bodyWeight == nil && goals.bodyFat == nil)
+    }
+
+    @Test func cutProgressFromStartAtSetOn() throws {
+        let goal = BodyTarget(target: 175, setOn: Date(timeIntervalSince1970: 10 * 86_400))
+        let points = [point(0, 190), point(9, 185), point(20, 180)]
+        let p = try #require(BodyGoalProgress(goal: goal, points: points))
+        #expect(p.start == 185)
+        #expect(p.toGo == -5)
+        #expect(p.covered == 0.5)
+        #expect(p.band == .mid)
+    }
+
+    @Test func gainProgressAndOvershootIsMet() throws {
+        let goal = BodyTarget(target: 160, setOn: Date(timeIntervalSince1970: 0))
+        // No reading on or before setOn: the first one after is the start.
+        let p = try #require(BodyGoalProgress(goal: goal,
+                                              points: [point(1, 150), point(30, 162)]))
+        #expect(p.start == 150)
+        #expect(p.band == .met)
+    }
+
+    @Test func movingAwayIsZeroNotNegative() throws {
+        let goal = BodyTarget(target: 175, setOn: Date(timeIntervalSince1970: 0))
+        let p = try #require(BodyGoalProgress(goal: goal, points: [point(0, 180), point(5, 183)]))
+        #expect(p.covered == 0)
+        #expect(p.band == .low)
+    }
+
+    @Test func noReadingsNoProgress() {
+        let goal = BodyTarget(target: 175, setOn: .now)
+        #expect(BodyGoalProgress(goal: goal, points: []) == nil)
+        #expect(BodyGoalProgress(goal: nil, points: [point(0, 180)]) == nil)
+    }
 }

@@ -20,6 +20,8 @@ import Observation
     private static let weeklySetsOrderFilename = "weekly-sets-order.json"
     private static let exercisesFilename = "exercises.json"
     private static let goalsFilename = "goals.json"
+    private static let measurementsFilename = "measurements.json"
+    private static let profileFilename = "profile.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -40,6 +42,13 @@ import Observation
     /// What the user is aiming at. Views read it; edits go through the
     /// `setWeekly…Goal` methods so every change is saved.
     private(set) var goals = Goals()
+
+    /// Weigh-ins and tape sessions, oldest first. Edits go through
+    /// `saveMeasurement` / `deleteMeasurement` so every change is saved.
+    private(set) var measurements: [MeasurementEntry] = []
+
+    /// Sex and height — what the body-fat estimate needs besides the tape.
+    private(set) var profile = BodyProfile()
 
     /// Lifts the user made themselves, in the order they were created. Only
     /// these are persisted — the built-in catalog ships with the app.
@@ -77,6 +86,10 @@ import Observation
         // Sets'. Drop the orphaned file from builds that wrote it.
         JSONStore.remove("weekly-goals-order.json")
         goals = JSONStore.load(Goals.self, from: Self.goalsFilename) ?? Goals()
+        measurements = (JSONStore.load([MeasurementEntry].self, from: Self.measurementsFilename) ?? [])
+            .filter { !$0.isEmpty }
+            .sorted { $0.date < $1.date }
+        profile = JSONStore.load(BodyProfile.self, from: Self.profileFilename) ?? BodyProfile()
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A
@@ -171,6 +184,43 @@ import Observation
     func setWeeklyCardioGoal(_ minutes: Double) {
         goals.setWeeklyCardioMinutes(minutes)
         JSONStore.save(goals, to: Self.goalsFilename)
+    }
+
+    /// Body weight or body fat; `nil` clears it.
+    func setBodyGoal(_ target: Double?, for site: MeasurementSite) {
+        goals.setBodyGoal(target, for: site)
+        JSONStore.save(goals, to: Self.goalsFilename)
+    }
+
+    /// A body goal's progress against your measurements — body fat counts
+    /// estimates, so a tape-only user still sees it move.
+    func bodyGoalProgress(for site: MeasurementSite) -> BodyGoalProgress? {
+        BodyGoalProgress(goal: goals.bodyGoal(for: site),
+                         points: measurements.points(site, profile: profile))
+    }
+
+    // MARK: - Measurements
+
+    /// Adds the entry, or replaces the one with its id. An entry with every
+    /// field cleared is deleted — an empty sitting has nothing to chart.
+    func saveMeasurement(_ entry: MeasurementEntry) {
+        measurements.removeAll { $0.id == entry.id }
+        if !entry.isEmpty {
+            // Re-sorted every time: editing an entry's date can move it.
+            measurements.append(entry)
+            measurements.sort { $0.date < $1.date }
+        }
+        JSONStore.save(measurements, to: Self.measurementsFilename)
+    }
+
+    func deleteMeasurement(id: MeasurementEntry.ID) {
+        measurements.removeAll { $0.id == id }
+        JSONStore.save(measurements, to: Self.measurementsFilename)
+    }
+
+    func setProfile(_ profile: BodyProfile) {
+        self.profile = profile
+        JSONStore.save(profile, to: Self.profileFilename)
     }
 
     // MARK: - Custom exercises
