@@ -66,25 +66,6 @@ extension Collection<Workout> {
     }
 }
 
-/// The weekly cardio target, in minutes.
-///
-/// 150 is the standard guideline for moderate aerobic activity a week. A
-/// stand-in like `WeeklySetGoal`: the Goals feature will let you set it, and
-/// everything reads it through here so that swap happens in one place.
-enum WeeklyCardioGoal {
-    static let minutes: Double = 150
-}
-
-/// The weekly set target for each muscle.
-///
-/// A stand-in: every muscle is 5 so the progress colours can be tried out.
-/// The Goals feature replaces this — user-set or default goals first, then an
-/// algorithm keyed to what the user is training for. Everything reads the
-/// goal through here, so that swap happens in one place.
-enum WeeklySetGoal {
-    static func goal(for muscle: MuscleGroup) -> Double { 5 }
-}
-
 /// How far a weekly count has got toward its goal, in four bands.
 /// Lower bounds are inclusive: exactly ⅓ is `mid`, exactly the goal is `met`.
 enum GoalProgress: CaseIterable {

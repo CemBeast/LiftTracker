@@ -58,7 +58,7 @@ struct CardioView: View {
     // MARK: - This week
 
     private func weekPanel(_ byMachine: [(exercise: Variant, minutes: Double)]) -> some View {
-        let goal = WeeklyCardioGoal.minutes
+        let goal = vm.goals.weeklyCardioMinutes
         let total = byMachine.reduce(0) { $0 + $1.minutes }
 
         return VStack(alignment: .leading, spacing: BP.Space.md) {

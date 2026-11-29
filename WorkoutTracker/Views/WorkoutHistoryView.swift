@@ -26,6 +26,7 @@ struct WorkoutHistoryView: View {
         case byExercise
         case advancedMetrics
         case cardio
+        case goals
     }
 
     @State private var path: [Route] = []
@@ -57,9 +58,9 @@ struct WorkoutHistoryView: View {
                             .frame(maxWidth: 700)
                             .frame(maxWidth: .infinity)
                     }
-                    // Once a tile is lifted the gesture belongs to it; disabling
-                    // scroll stops a lost gesture becoming a page scroll.
-                    .scrollDisabled(reorder.isDragging)
+                    // Locks hand scrolling while a card is held, and scrolls for you
+                    // when it's held near the top or bottom edge.
+                    .bpReorderScroll(reorder)
                 }
             }
             .bpScreen()
@@ -73,6 +74,7 @@ struct WorkoutHistoryView: View {
                 case .byExercise: ExerciseIndexView()
                 case .advancedMetrics: AdvancedMetricsView()
                 case .cardio: CardioView()
+                case .goals: GoalsView()
                 }
             }
         }
@@ -185,15 +187,12 @@ struct WorkoutHistoryView: View {
                 glyph("plus.forwardslash.minus")
             }
 
-        // Placeholder until the Goals screen exists. No action, so it renders
-        // as a plain card without the "opens something" corner marks; the
-        // lines are what it will hold.
+        // Opens the Goals hub. Icon only for now; body weight vs goal moves
+        // onto the face once the Body section exists.
         case .goals:
-            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
-                VStack(spacing: BP.Space.sm) {
-                    glyph("target")
-                    tileLines(["Body weight", "Lift goals", "Sets / muscle"])
-                }
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.goals) })) {
+                glyph("target")
             }
 
         // This Sunday–Saturday week's cardio minutes against the weekly goal,
@@ -212,26 +211,11 @@ struct WorkoutHistoryView: View {
         let calendar = TrainingWeek.calendar()
         let thisWeek = TrainingWeek.interval(containing: .now, calendar: calendar)
         let current = vm.trainedSessions.cardioMinutes(in: thisWeek)
-        let goal = WeeklyCardioGoal.minutes
+        let goal = vm.goals.weeklyCardioMinutes
 
         return TileValue(value: Int(current).formatted(),
                          unit: "/ \(Int(goal)) min",
                          color: GoalProgress(current: current, goal: goal)?.color ?? BP.Color.textPrimary)
-    }
-
-    /// Small tertiary lines under a tile's icon — what it opens, or what it
-    /// will hold once built.
-    private func tileLines(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(lines, id: \.self) { line in
-                Text(line.uppercased())
-                    .font(BP.Font.micro)
-                    .foregroundStyle(BP.Color.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Nil while editing, which makes the tile a plain card rather than a

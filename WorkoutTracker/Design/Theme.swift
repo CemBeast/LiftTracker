@@ -356,9 +356,10 @@ extension View {
             .clipShape(RoundedRectangle(cornerRadius: BP.Radius.control))
     }
 
-    /// Numeric entry field: fixed-width recessed well, right-aligned so digits
-    /// line up down a column of sets.
-    func bpField(width: CGFloat) -> some View {
+    /// Numeric entry field: recessed well, right-aligned so digits line up down
+    /// a column of sets. Fixed width in a set row; `nil` lets a table column
+    /// (Weekly Goals) size it instead.
+    func bpField(width: CGFloat? = nil) -> some View {
         self
             .font(BP.Font.readout)
             .multilineTextAlignment(.trailing)
