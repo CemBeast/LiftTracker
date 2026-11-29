@@ -126,5 +126,7 @@ struct VolumeRankingTests {
         #expect(VolumeMetric.sets.totalText(1180) == "1,180 sets")
         #expect(VolumeMetric.reps.totalText(9420) == "9,420 reps")
         #expect(VolumeMetric.time.totalText(6120) == "1h 42m")
+        // Spelled out, not `1.1M lb` — the header has room for the real number.
+        #expect(VolumeMetric.lb.totalText(1_123_456.4) == "1,123,456 lb")
     }
 }

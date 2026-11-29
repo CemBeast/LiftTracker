@@ -52,12 +52,15 @@ enum VolumeMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The header's total: `1,180 sets` · `9,420 reps` · `212k lb` · `1h 42m`.
+    /// The header's total: `1,180 sets` · `9,420 reps` · `1,123,456 lb` · `1h 42m`.
+    /// Pounds are spelled out in full here, unlike the rows' `212k`: the header
+    /// has the width, and the all-time total is the one number worth reading
+    /// exactly. `BPHeader` scales the line down if it ever runs out of room.
     func totalText(_ total: Double) -> String {
         switch self {
         case .sets: "\(format(total)) sets"
         case .reps: "\(format(total)) reps"
-        case .lb:   "\(format(total)) lb"
+        case .lb:   "\(total.formatted(.number.precision(.fractionLength(0)))) lb"
         case .time: format(total)
         }
     }
