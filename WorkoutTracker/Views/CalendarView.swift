@@ -254,6 +254,10 @@ struct CalendarView: View {
 /// The token is not decoration — it's what makes the colour readable. Fill
 /// alone would leave a colour-blind reader, or anyone with more than five
 /// splits, unable to tell two cells apart.
+///
+/// A day with several sessions is cut into one wedge per session (`DayCut`)
+/// and stamped `N×` instead — a token per wedge won't fit, so the tokens move
+/// to the day panel's heading swatches, one tap away.
 private struct DayCell: View {
 
     let day: TrainingDay
@@ -265,38 +269,24 @@ private struct DayCell: View {
     var body: some View {
         Button(action: tap) {
             ZStack {
-                if let split = day.split {
-                    SplitFillView(fill: palette.fill(for: split))
+                if day.isTrained {
+                    // One wedge per session, earliest first — see `DayCut`
+                    // for the shapes. Each is the split's full fill clipped,
+                    // so hatch and dot textures survive the cut.
+                    let pieces = DayCut.pieces(count: day.workouts.count)
+                    ForEach(Array(zip(day.workouts, pieces).enumerated()), id: \.offset) { _, pair in
+                        SplitFillView(fill: palette.fill(for: pair.0.split))
+                            .clipShape(DayCutShape(polygon: pair.1))
+                    }
                 } else {
                     BP.Color.well
                 }
 
-                // A second session shows as a stripe along the bottom in the
-                // other split's colour: the square can only carry one mark, and
-                // a two-a-day is worth seeing without opening the day.
                 if day.workouts.count > 1 {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        SplitFillView(fill: palette.fill(for: day.workouts[1].split))
-                            .frame(height: 4)
-                    }
+                    multiLabel
+                } else {
+                    singleLabel
                 }
-
-                VStack(spacing: 0) {
-                    Text("\(dayNumber)")
-                        .font(BP.Font.label)
-                        .foregroundStyle(numberColor)
-
-                    if let split = day.split {
-                        Text(palette.token(for: split))
-                            .font(BP.Font.micro)
-                            .foregroundStyle(palette.onTrace.opacity(0.75))
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.horizontal, 1)
-                .traceKnockout(day.split.map { palette.fill(for: $0) })
             }
             .aspectRatio(1, contentMode: .fit)
             .overlay(
@@ -307,6 +297,45 @@ private struct DayCell: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    /// One session: the day number and the split's token, straight on the
+    /// fill — exactly what a cell always showed.
+    private var singleLabel: some View {
+        VStack(spacing: 0) {
+            Text("\(dayNumber)")
+                .font(BP.Font.label)
+                .foregroundStyle(numberColor)
+
+            if let split = day.split {
+                Text(palette.token(for: split))
+                    .font(BP.Font.micro)
+                    .foregroundStyle(palette.onTrace.opacity(0.75))
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .padding(.horizontal, 1)
+        .traceKnockout(day.split.map { palette.fill(for: $0) })
+    }
+
+    /// Two or more sessions: the count replaces the token (there's room for
+    /// one, and it would only name the first split). Every cut meets in the
+    /// centre, so the text sits on a chip of the ground colour rather than on
+    /// whichever wedges happen to be behind it.
+    private var multiLabel: some View {
+        VStack(spacing: 0) {
+            Text("\(dayNumber)")
+                .font(BP.Font.label)
+            Text("\(day.workouts.count)×")
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.textSecondary)
+        }
+        .foregroundStyle(BP.Color.textPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .padding(BP.Space.xs / 2)
+        .background(BP.Color.base, in: RoundedRectangle(cornerRadius: BP.Radius.control))
     }
 
     private var dayNumber: Int {

@@ -80,7 +80,9 @@ near-square corners. It is deliberately not a stock-iOS look.
    into a color-by-numbers.
    A trace is never the only thing telling two marks apart — every mark also
    carries its split's token from `Collection<Workout>.splitTokens`, so the UI
-   still works in greyscale. Do not introduce a hue outside this set without
+   still works in greyscale. (One exception: a calendar day with 2+ sessions
+   is cut into wedges by `DayCut` and stamped `N×` instead of a token; the day
+   panel's heading swatches carry the tokens.) Do not introduce a hue outside this set without
    asking.
    Split colors come from `SplitPalette`, ranked by `splitSeniority` (when you
    *first* logged each split) — never by session count, which would re-color
