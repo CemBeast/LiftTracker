@@ -82,9 +82,10 @@ struct WeeklyGoalsView: View {
                               onMove: { vm.moveWeeklyGoalsMuscle(from: $0, to: $1) }) {
                     WeeklyMuscleRow(name: muscle.displayName, isStacked: isStacked) {
                         WeeklyColumns(isStacked: isStacked) {
-                            goalField(Binding(
-                                get: { vm.goals.weeklySetGoal(for: muscle) },
-                                set: { vm.setWeeklySetGoal($0, for: muscle) }))
+                            GoalField(value: vm.goals.weeklySetGoal(for: muscle),
+                                      maxDigits: 2, isLocked: isEditing) {
+                                vm.setWeeklySetGoal($0, for: muscle)
+                            }
                         }
                     }
                 }
@@ -99,25 +100,49 @@ struct WeeklyGoalsView: View {
     private var cardioRow: some View {
         WeeklyMuscleRow(name: "Cardio min", isStacked: isStacked) {
             WeeklyColumns(isStacked: isStacked) {
-                goalField(Binding(
-                    get: { vm.goals.weeklyCardioMinutes },
-                    set: { vm.setWeeklyCardioGoal($0) }))
+                GoalField(value: vm.goals.weeklyCardioMinutes,
+                          maxDigits: 4, isLocked: isEditing) {
+                    vm.setWeeklyCardioGoal($0)
+                }
             }
         }
     }
+}
 
-    /// Whole numbers only. An emptied field is stored as 0 — "no goal" — rather
-    /// than snapping back to the default, so clearing means what it looks like.
-    /// Locked while rearranging so a hold on a row lifts it instead of
-    /// starting to type.
-    private func goalField(_ goal: Binding<Double>) -> some View {
-        TextField("0", value: Binding<Int?>(
-            get: { Int(goal.wrappedValue) },
-            set: { goal.wrappedValue = Double($0 ?? 0) }), format: .number)
+/// One goal's number field. Backed by the text being typed rather than a
+/// formatted number: a `TextField(value:format:)` only commits when focus
+/// ends (a number pad has no return key) and doesn't redraw while focused, so
+/// a clamped value could sit on screen as something else. Here every keystroke
+/// is filtered to digits, cut to `maxDigits` so it can't leave the goal's
+/// range, and saved — what you see is what's stored.
+///
+/// An emptied field saves 0 ("no goal") rather than snapping back to the
+/// default, so clearing means what it looks like. Locked while rearranging so
+/// a hold on a row lifts it instead of starting to type.
+private struct GoalField: View {
+    let value: Double
+    let maxDigits: Int
+    let isLocked: Bool
+    let onChange: (Double) -> Void
+
+    @State private var text = ""
+
+    var body: some View {
+        TextField("0", text: $text)
             .keyboardType(.numberPad)
             .bpField()
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .disabled(isEditing)
+            .disabled(isLocked)
+            .onAppear { text = String(Int(value)) }
+            .onChange(of: text) { _, typed in
+                let clean = GoalFieldText.sanitized(typed, maxDigits: maxDigits)
+                // Rewriting `text` re-enters this handler once with the clean
+                // value, which is then a no-op.
+                if clean != typed { text = clean; return }
+                // Filling the field on appear lands here too; only a real edit saves.
+                let typedValue = Double(clean) ?? 0
+                if typedValue != value { onChange(typedValue) }
+            }
     }
 }

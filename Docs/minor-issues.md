@@ -46,6 +46,19 @@ fixes it.
    no split names. `DayCell` has no accessibility label at all; give it one
    naming the day and each split.
 
+## From the weekly goals review (2026-11-29)
+
+11. **Fractional goals show truncated.** A `goals.json` holding 7.5 shows "7"
+    in the Weekly Goals field but 7.5 on Weekly Sets. The field can't type a
+    fraction, so only a hand-edited file hits it — round on decode.
+
+12. **Edit tapped while a goal field is focused.** The field is disabled but
+    the keyboard may stay up during the reorder. Clear focus when `isEditing`
+    turns on (`@FocusState`).
+
+13. **Weekly Goals subtitle omits cardio.** "Sets per muscle each week" —
+    something like "Sets per muscle · cardio min" covers both rows.
+
 ## Pre-existing
 
 9. **Stale test:** `SplitSeniorityTests/pastTheFifthSplitEverythingSharesTheOverflowColour`

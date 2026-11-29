@@ -59,6 +59,24 @@ struct GoalsTests {
         #expect(cardioOnly.weeklySetGoal(for: .chest) == 10)
     }
 
+    /// A hand-edited or corrupt file must not hand the UI a value `Int(_:)`
+    /// traps on, or a negative goal.
+    @Test func decodedValuesAreClamped() throws {
+        let goals = try decode(#"{"weeklySets":{"chest":1e20,"biceps":-5},"weeklyCardioMinutes":-3}"#)
+        #expect(goals.weeklySetGoal(for: .chest) == 99)
+        #expect(goals.weeklySetGoal(for: .biceps) == 0)
+        #expect(goals.weeklyCardioMinutes == 0)
+    }
+
+    /// The goal field keeps digits only and can't exceed its range, so what's
+    /// on screen is always what's saved.
+    @Test func goalFieldTextKeepsDigitsUpToTheLimit() {
+        #expect(GoalFieldText.sanitized("1a5", maxDigits: 2) == "15")
+        #expect(GoalFieldText.sanitized("150", maxDigits: 2) == "15")
+        #expect(GoalFieldText.sanitized("", maxDigits: 2) == "")
+        #expect(GoalFieldText.sanitized("12345", maxDigits: 4) == "1234")
+    }
+
     @Test func unknownMuscleKeyIsIgnored() throws {
         let goals = try decode(#"{"weeklySets":{"tail":4,"chest":12}}"#)
         #expect(goals.weeklySetGoal(for: .chest) == 12)
