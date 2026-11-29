@@ -44,6 +44,21 @@ final class BPReorder {
     static let swapDuration: TimeInterval = 0.26
     static let space = "bpReorder"
 
+    /// Picks a card up. Called once the hold is recognised.
+    func lift(_ id: String) {
+        draggingID = id
+    }
+
+    /// Puts the lifted card down, whatever ended the gesture. Safe to call
+    /// twice or with nothing lifted.
+    func endDrag() {
+        withAnimation(.snappy(duration: 0.22)) {
+            draggingID = nil
+            dragOffset = .zero
+        }
+        grabDelta = nil
+    }
+
     /// Call when a card is removed, or its dead rect keeps swallowing drop
     /// targets in that corner of the grid.
     func forget(_ id: String) {
@@ -89,6 +104,14 @@ struct BPReorderCell<Content: View>: View {
     let onMove: (Int, Int) -> Void
     @ViewBuilder var content: Content
 
+    /// True for as long as a finger is on this cell's gesture. SwiftUI resets
+    /// it however the gesture finishes — ended, failed *or cancelled* — which
+    /// `onEnded` doesn't cover: a sequenced gesture whose drag never starts
+    /// (hold until it lifts, let go without moving) or that is switched off
+    /// mid-hold (tapping Done) is cancelled, not ended. Before this, either
+    /// left the card lifted and the screen's scrolling disabled for good.
+    @GestureState private var isHeld = false
+
     private var isDragging: Bool { reorder.draggingID == id }
 
     var body: some View {
@@ -111,6 +134,14 @@ struct BPReorderCell<Content: View>: View {
                 .scaleEffect(isDragging ? 1.06 : 1)
                 .offset(isDragging ? reorder.dragOffset : .zero)
                 .gesture(gesture, isEnabled: isEditing)
+                .onChange(of: isHeld) { _, held in
+                    if !held && isDragging { reorder.endDrag() }
+                }
+                // Done while a card is up: drop it rather than leave it
+                // floating over a list that's no longer being edited.
+                .onChange(of: isEditing) { _, editing in
+                    if !editing && isDragging { reorder.endDrag() }
+                }
                 // The held card stops jiggling — the same thing the home screen
                 // does. A card that both wobbles and tracks your finger reads as
                 // broken, not as picked up.
@@ -134,10 +165,11 @@ struct BPReorderCell<Content: View>: View {
     private var gesture: some Gesture {
         LongPressGesture(minimumDuration: 0.18)
             .sequenced(before: DragGesture(coordinateSpace: .named(BPReorder.space)))
+            .updating($isHeld) { _, held, _ in held = true }
             .onChanged { value in
                 switch value {
                 case .first(true):
-                    reorder.draggingID = id
+                    reorder.lift(id)
                 case .second(_, let drag):
                     guard let drag else { return }
                     handleDrag(drag)
@@ -145,13 +177,7 @@ struct BPReorderCell<Content: View>: View {
                     break
                 }
             }
-            .onEnded { _ in
-                withAnimation(.snappy(duration: 0.22)) {
-                    reorder.draggingID = nil
-                    reorder.dragOffset = .zero
-                }
-                reorder.grabDelta = nil
-            }
+            .onEnded { _ in reorder.endDrag() }
     }
 
     private func handleDrag(_ drag: DragGesture.Value) {
