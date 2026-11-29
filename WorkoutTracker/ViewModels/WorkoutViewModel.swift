@@ -20,7 +20,6 @@ import Observation
     private static let weeklySetsOrderFilename = "weekly-sets-order.json"
     private static let exercisesFilename = "exercises.json"
     private static let goalsFilename = "goals.json"
-    private static let weeklyGoalsOrderFilename = "weekly-goals-order.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -37,10 +36,6 @@ import Observation
     /// Weekly Sets' rows, in the order shown. Head-to-toe until the user drags
     /// one; like `historyTiles`, the set is fixed and only the order is theirs.
     private(set) var weeklySetsOrder: [MuscleGroup] = MuscleGroup.headToToe
-
-    /// Weekly Goals' rows. Its own order, separate from `weeklySetsOrder`, so
-    /// arranging one screen never shuffles the other.
-    private(set) var weeklyGoalsOrder: [MuscleGroup] = MuscleGroup.headToToe
 
     /// What the user is aiming at. Views read it; edits go through the
     /// `setWeekly…Goal` methods so every change is saved.
@@ -78,8 +73,9 @@ import Observation
         weeklySetsOrder = MuscleGroup.reconciledOrder(
             JSONStore.load([MuscleGroup].self, from: Self.weeklySetsOrderFilename))
         customMovements = JSONStore.load([Movement].self, from: Self.exercisesFilename) ?? []
-        weeklyGoalsOrder = MuscleGroup.reconciledOrder(
-            JSONStore.load([MuscleGroup].self, from: Self.weeklyGoalsOrderFilename))
+        // Weekly Goals briefly kept an order of its own; it now shares Weekly
+        // Sets'. Drop the orphaned file from builds that wrote it.
+        JSONStore.remove("weekly-goals-order.json")
         goals = JSONStore.load(Goals.self, from: Self.goalsFilename) ?? Goals()
     }
 
@@ -175,17 +171,6 @@ import Observation
     func setWeeklyCardioGoal(_ minutes: Double) {
         goals.setWeeklyCardioMinutes(minutes)
         JSONStore.save(goals, to: Self.goalsFilename)
-    }
-
-    /// Same live-during-the-drag contract as `moveSplit`.
-    func moveWeeklyGoalsMuscle(from: Int, to: Int) {
-        guard from != to,
-              weeklyGoalsOrder.indices.contains(from),
-              weeklyGoalsOrder.indices.contains(to)
-        else { return }
-
-        weeklyGoalsOrder.insert(weeklyGoalsOrder.remove(at: from), at: to)
-        JSONStore.save(weeklyGoalsOrder, to: Self.weeklyGoalsOrderFilename)
     }
 
     // MARK: - Custom exercises

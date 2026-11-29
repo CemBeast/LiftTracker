@@ -9,9 +9,9 @@ import SwiftUI
 /// minutes. Weekly Sets' GOAL column and the Cardio tile read these.
 ///
 /// Built from the same row layout as Weekly Sets (`WeeklyMuscleTable.swift`),
-/// with only the GOAL column, so the two screens read as one table. Its row
-/// order is its own (`weeklyGoalsOrder`): arranging this screen never moves
-/// Weekly Sets, and the other way round.
+/// with only the GOAL column, so the two screens read as one table. They
+/// share one row order (`weeklySetsOrder`): moving a muscle on either screen
+/// moves it on both.
 ///
 /// Every edit goes straight through the view model, which saves — there's no
 /// Save button to forget.
@@ -70,16 +70,16 @@ struct WeeklyGoalsView: View {
     /// keyboard shrinks the viewport, dropping focus. One column needs no grid,
     /// and `BPReorderCell` only needs the named coordinate space.
     private var rows: some View {
-        let order = vm.weeklyGoalsOrder.map(\.rawValue)
+        let order = vm.weeklySetsOrder.map(\.rawValue)
 
         return VStack(spacing: BP.Space.sm) {
-            ForEach(Array(vm.weeklyGoalsOrder.enumerated()), id: \.element) { index, muscle in
+            ForEach(Array(vm.weeklySetsOrder.enumerated()), id: \.element) { index, muscle in
                 BPReorderCell(id: muscle.rawValue,
                               order: order,
                               isEditing: isEditing,
                               seed: Double(index % 3) / 3,
                               reorder: reorder,
-                              onMove: { vm.moveWeeklyGoalsMuscle(from: $0, to: $1) }) {
+                              onMove: { vm.moveWeeklySetsMuscle(from: $0, to: $1) }) {
                     WeeklyMuscleRow(name: muscle.displayName, isStacked: isStacked) {
                         WeeklyColumns(isStacked: isStacked) {
                             GoalField(value: vm.goals.weeklySetGoal(for: muscle),

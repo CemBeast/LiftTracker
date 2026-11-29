@@ -37,9 +37,10 @@ Sets' GOAL column and the Cardio tile then read the user's numbers.
 - **Access:** `WeeklySetGoal` / `WeeklyCardioGoal` go away; callers read
   `vm.weeklySetGoal(for:)` and `vm.weeklyCardioGoal`. Edits go through a view-model
   method that autosaves, per the architecture rule.
-- **Row order (Cem):** both screens can be reordered, and each keeps its **own**
-  saved order — Weekly Goals gets a separate `weeklyGoalsOrder` file, reordered
-  with the same `BPReorder` + `BPEditToggle` as Weekly Sets.
+- **Row order (Cem, revised 2026-11-29):** both screens can be reordered and
+  **share one order** (`weeklySetsOrder`) — moving a muscle on either moves it on
+  both, with the same `BPReorder` + `BPEditToggle`. (First built with a separate
+  `weeklyGoalsOrder` file; Cem found the two lists drifting apart.)
 - **Editing:** the GOAL figure is a number-pad `TextField` (as in `SetRow`),
   editable whenever the screen isn't in reorder mode (fields disabled while
   rearranging so a hold doesn't fight a tap). Clearing a field or entering 0 means "no
