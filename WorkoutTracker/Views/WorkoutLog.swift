@@ -17,6 +17,10 @@ struct WorkoutLog: View {
 
     let workout: Workout
     let edit: ((inout Workout) -> Void) -> Void
+    /// Whether holding an exercise's name jumps to that variant's history.
+    /// On for the live session only: from a past workout's edit mode it
+    /// would push away from an unsaved draft.
+    var holdOpensHistory = false
 
     @Environment(WorkoutViewModel.self) private var vm
 
@@ -35,6 +39,14 @@ struct WorkoutLog: View {
 
     /// The entry whose variant is being swapped, if any.
     @State private var changingVariant: ExerciseEntry?
+
+    /// The variant whose history a long-press pushed, if any.
+    @State private var history: HistoryTarget?
+
+    private struct HistoryTarget: Hashable {
+        let variantID: String
+        let title: String
+    }
 
     var body: some View {
         ScrollView {
@@ -66,6 +78,22 @@ struct WorkoutLog: View {
         .sheet(item: $changingVariant) { entry in
             variantSwap(for: entry)
         }
+        .navigationDestination(item: $history) { target in
+            ExerciseHistoryDestination(variantID: target.variantID, title: target.title)
+        }
+    }
+
+    /// A hold on a lift you've never logged before does nothing: there'd be
+    /// an empty screen on the other side, and no tick either, so the lack of
+    /// history is itself the answer.
+    private func openHistory(for entry: ExerciseEntry) {
+        guard vm.workouts.loggedVariant(id: entry.exercise.id) != nil else { return }
+        // Fired directly, in the gesture's own callback. A
+        // `.sensoryFeedback(trigger: history)` here never fired on device —
+        // likely because its trigger flips in the same update that pushes
+        // this screen away.
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        history = HistoryTarget(variantID: entry.exercise.id, title: entry.exercise.name)
     }
 
     // MARK: - Changing which variant an entry logs
@@ -121,7 +149,8 @@ struct WorkoutLog: View {
                 // useful when you're about to log against it.
                 detail: isExpanded ? lastPerformanceSummary(for: entry.exercise) : nil,
                 isExpanded: isExpanded,
-                toggle: { toggle(entry.id, isExpanded: isExpanded) }
+                toggle: { toggle(entry.id, isExpanded: isExpanded) },
+                onLongPress: holdOpensHistory ? { openHistory(for: entry) } : nil
             ) {
                 HStack(spacing: 0) {
                     // Added weight is a property of the exercise, not of one

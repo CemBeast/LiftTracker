@@ -44,11 +44,15 @@ struct ExerciseHistoryLink: View {
 /// `NavigationLink` builds its destination value for every row on every render,
 /// so folding the whole history in that initializer would run once per
 /// exercise on screen. Doing it in `body` here runs it once, on push.
-private struct ExerciseHistoryDestination: View {
+///
+/// Also the target of a long-press on an active workout's exercise header,
+/// which passes no `focus`: today's session isn't in history yet, so there's
+/// no day to land on and it opens the way By Exercise does.
+struct ExerciseHistoryDestination: View {
 
     let variantID: String
     let title: String
-    let focus: UUID
+    var focus: UUID? = nil
 
     @Environment(WorkoutViewModel.self) private var vm
 
