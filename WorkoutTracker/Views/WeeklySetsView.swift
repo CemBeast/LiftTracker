@@ -44,7 +44,7 @@ struct WeeklySetsView: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
-        .scrollDisabled(reorder.isDragging)
+        .bpReorderScroll(reorder)
         .safeAreaInset(edge: .top, spacing: 0) {
             BPHeader(title: "Weekly Sets",
                      subtitle: isEditing ? "Hold a row to reorder" : rangeText(thisWeek),

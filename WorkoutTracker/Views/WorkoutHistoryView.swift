@@ -58,9 +58,9 @@ struct WorkoutHistoryView: View {
                             .frame(maxWidth: 700)
                             .frame(maxWidth: .infinity)
                     }
-                    // Once a tile is lifted the gesture belongs to it; disabling
-                    // scroll stops a lost gesture becoming a page scroll.
-                    .scrollDisabled(reorder.isDragging)
+                    // Locks hand scrolling while a card is held, and scrolls for you
+                    // when it's held near the top or bottom edge.
+                    .bpReorderScroll(reorder)
                 }
             }
             .bpScreen()

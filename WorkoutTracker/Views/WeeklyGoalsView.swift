@@ -38,7 +38,7 @@ struct WeeklyGoalsView: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
-        .scrollDisabled(reorder.isDragging)
+        .bpReorderScroll(reorder)
         .safeAreaInset(edge: .top, spacing: 0) {
             BPHeader(title: "Weekly Goals",
                      subtitle: isEditing ? "Hold a row to reorder" : "Sets per muscle each week",

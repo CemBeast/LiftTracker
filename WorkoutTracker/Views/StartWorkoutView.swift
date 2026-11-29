@@ -59,9 +59,9 @@ struct StartWorkoutView: View {
 
                 cardioCard
             }
-            // Once a card is lifted the gesture belongs to it; disabling scroll
-            // stops a lost gesture from turning into a page scroll mid-drag.
-            .scrollDisabled(reorder.isDragging)
+            // Locks hand scrolling while a card is held, and scrolls for you
+            // when it's held near the top or bottom edge.
+            .bpReorderScroll(reorder)
             .safeAreaInset(edge: .top, spacing: 0) { header }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
