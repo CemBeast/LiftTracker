@@ -33,7 +33,7 @@ enum GoalSection: String, CaseIterable, Identifiable {
         case .body:         "Body weight and body fat vs goal"
         case .lifts:        "Targets per lift: weight × reps or hold time"
         case .weekly:       "Sets per muscle and cardio minutes each week"
-        case .measurements: "Weight, body fat, sizes and photos over time"
+        case .measurements: "Weight, body fat and tape sizes over time"
         }
     }
 
@@ -49,8 +49,8 @@ enum GoalSection: String, CaseIterable, Identifiable {
 
     var isAvailable: Bool {
         switch self {
-        case .weekly:                       true
-        case .body, .lifts, .measurements:  false
+        case .body, .weekly, .measurements: true
+        case .lifts:                        false
         }
     }
 }
@@ -97,9 +97,11 @@ struct GoalsView: View {
     @ViewBuilder
     private func destination(_ section: GoalSection) -> some View {
         switch section {
-        case .weekly: WeeklyGoalsView()
-        // Not reachable while `isAvailable` is false; slots for the next steps.
-        case .body, .lifts, .measurements: EmptyView()
+        case .weekly:       WeeklyGoalsView()
+        case .measurements: MeasurementsView()
+        case .body:         BodyGoalsView()
+        // Not reachable while `isAvailable` is false; a slot for the next step.
+        case .lifts:        EmptyView()
         }
     }
 }

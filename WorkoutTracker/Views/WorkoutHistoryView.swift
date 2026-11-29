@@ -187,12 +187,17 @@ struct WorkoutHistoryView: View {
                 glyph("plus.forwardslash.minus")
             }
 
-        // Opens the Goals hub. Icon only for now; body weight vs goal moves
-        // onto the face once the Body section exists.
+        // Opens the Goals hub. Shows body weight against its goal (body fat
+        // if only that's set); the target icon until a body goal and a
+        // measurement both exist.
         case .goals:
             HistoryTile(title: kind.title, index: index, minHeight: minHeight,
                         action: tap({ path.append(.goals) })) {
-                glyph("target")
+                if let face = bodyGoalFace {
+                    face
+                } else {
+                    glyph("target")
+                }
             }
 
         // This Sunday–Saturday week's cardio minutes against the weekly goal,
@@ -203,6 +208,19 @@ struct WorkoutHistoryView: View {
                 cardioWeek
             }
         }
+    }
+
+    /// `180 / 175 lb`, tinted by how far from the start the goal has come —
+    /// the goal printed beside the number, as on the Cardio tile.
+    private var bodyGoalFace: TileValue? {
+        for site in [MeasurementSite.weight, .bodyFat] {
+            if let progress = vm.bodyGoalProgress(for: site) {
+                return TileValue(value: (progress.now.isEstimate ? "~" : "") + site.format(progress.now.value),
+                                 unit: "/ \(site.format(progress.target)) \(site.unit.label)",
+                                 color: progress.band?.color ?? BP.Color.textPrimary)
+            }
+        }
+        return nil
     }
 
     /// Live like Weekly Sets: includes the session being logged. The goal is

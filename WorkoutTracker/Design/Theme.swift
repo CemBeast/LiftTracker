@@ -250,6 +250,9 @@ enum BP {
         static let stroke: CGFloat = 2
         /// Point marker area, in Swift Charts' `symbolSize` units (pt²).
         static let point: CGFloat = 36
+        /// The side of a hand-drawn point (an estimate's hollow square),
+        /// matching `point`'s area.
+        static let pointSide: CGFloat = 6
         /// The tapped point: white over an accent edge this much bigger.
         static let selectedPoint: CGFloat = 90
         static let selectedEdge: CGFloat = 150
