@@ -26,6 +26,7 @@ struct WorkoutHistoryView: View {
         case byExercise
         case advancedMetrics
         case cardio
+        case goals
     }
 
     @State private var path: [Route] = []
@@ -73,6 +74,7 @@ struct WorkoutHistoryView: View {
                 case .byExercise: ExerciseIndexView()
                 case .advancedMetrics: AdvancedMetricsView()
                 case .cardio: CardioView()
+                case .goals: GoalsView()
                 }
             }
         }
@@ -185,10 +187,11 @@ struct WorkoutHistoryView: View {
                 glyph("plus.forwardslash.minus")
             }
 
-        // Placeholder until the Goals screen exists. No action, so it renders
-        // as a plain card without the "opens something" corner marks.
+        // Opens the Goals hub. Icon only for now; body weight vs goal moves
+        // onto the face once the Body section exists.
         case .goals:
-            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.goals) })) {
                 glyph("target")
             }
 

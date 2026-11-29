@@ -97,41 +97,8 @@ struct AdvancedMetricsView: View {
         }
     }
 
-    /// Icon, title and one line of what it shows. An unbuilt metric is the
-    /// same panel in tertiary grey with a SOON tag and no action.
     private func panel(_ metric: AdvancedMetric) -> some View {
-        let tint = metric.isAvailable ? BP.Color.accent.opacity(0.85) : BP.Color.textTertiary
-
-        return HStack(spacing: BP.Space.md) {
-            Image(systemName: metric.glyph)
-                .font(BP.Font.title)
-                .foregroundStyle(tint)
-
-            VStack(alignment: .leading, spacing: BP.Space.xs) {
-                HStack(spacing: BP.Space.sm) {
-                    Text(metric.title.uppercased())
-                        .font(BP.Font.heading)
-                        .foregroundStyle(metric.isAvailable ? BP.Color.textPrimary
-                                                            : BP.Color.textTertiary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-
-                    if !metric.isAvailable {
-                        Text("Soon").bpLabel(BP.Color.textTertiary)
-                    }
-                }
-
-                Text(metric.subtitle)
-                    .font(BP.Font.micro)
-                    .foregroundStyle(metric.isAvailable ? BP.Color.textSecondary
-                                                        : BP.Color.textTertiary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .bpPanel()
-        .contentShape(.rect)
+        HubPanel(glyph: metric.glyph, title: metric.title,
+                 subtitle: metric.subtitle, isAvailable: metric.isAvailable)
     }
 }
