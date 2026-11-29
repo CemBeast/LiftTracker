@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// Every load you've used on one lift, heaviest first: your best at it, what
-/// you did last time, and how long the best has stood. Pushed from the button
+/// Every load you've used on one lift, heaviest first: your best at it, your
+/// usual, what you did last time, and how long the best has stood. Pushed from the button
 /// above the progress chart.
 ///
 /// A `Grid`, not a list of panels: it's one table, and the point of the
@@ -40,9 +40,9 @@ struct RepRecordsView: View {
         return "\(records.title) · \(count) \(count == 1 ? "weight" : "weights")"
     }
 
-    /// Four columns side by side, until accessibility type sizes. There an SE
+    /// Five columns side by side, until accessibility type sizes. There an SE
     /// can't hold them — something truncates whichever way the space is
-    /// split — so each load takes a line of its own with its three numbers
+    /// split — so each load takes a line of its own with its four numbers
     /// on the line below, still lined up under one header.
     @ViewBuilder
     private var table: some View {
@@ -58,6 +58,7 @@ struct RepRecordsView: View {
             GridRow {
                 caption("Weight").gridColumnAlignment(.leading)
                 caption("Best")
+                caption("Avg")
                 caption("Last")
                 caption("Age")
             }
@@ -79,6 +80,7 @@ struct RepRecordsView: View {
         Grid(alignment: .trailing, horizontalSpacing: BP.Space.md, verticalSpacing: BP.Space.xs) {
             GridRow {
                 caption("Best")
+                caption("Avg")
                 caption("Last")
                 caption("Age")
             }
@@ -104,6 +106,8 @@ struct RepRecordsView: View {
     private func numberCells(_ row: RepRecords.Row) -> some View {
         cell(records.valueText(row.best), font: BP.Font.readout,
              color: BP.Color.textPrimary, beaten: row.isBeaten)
+        cell(records.averageText(row.average), font: BP.Font.body,
+             color: BP.Color.textSecondary, beaten: row.isBeaten)
         cell(records.valueText(row.last), font: BP.Font.body,
              color: BP.Color.textSecondary, beaten: row.isBeaten)
         cell(row.bestDate.bpAge(), font: BP.Font.micro,

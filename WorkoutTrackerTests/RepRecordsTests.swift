@@ -76,6 +76,38 @@ struct RepRecordsTests {
         #expect(try row(records, 185).last == 8)
     }
 
+    // MARK: - Average
+
+    @Test func averageIsTheMeanOfSessionBests() throws {
+        let records = try records(
+            session(2, [.weighted(weight: 185, reps: 8), .weighted(weight: 185, reps: 4)]),
+            session(9, [.weighted(weight: 185, reps: 7)]),
+            session(16, [.weighted(weight: 185, reps: 10)])
+        )
+        // 8 (not 6 — the back-off set doesn't count), 7, 10.
+        let top = try row(records, 185)
+        #expect(abs(top.average - 25.0 / 3) < 1e-9)
+        #expect(records.averageText(top.average) == "8.3")
+        #expect(records.averageText(8) == "8")
+    }
+
+    @Test func singleSessionAverageEqualsBestAndLast() throws {
+        let records = try records(session(2, [.weighted(weight: 135, reps: 10)]))
+        let light = try row(records, 135)
+        #expect(light.average == 10)
+        #expect(light.best == light.average && light.last == light.average)
+    }
+
+    @Test func holdAverageRoundsToTheSecond() throws {
+        let records = try records(
+            session(2, [.timed(seconds: 60, added: 0)]),
+            session(9, [.timed(seconds: 75, added: 0)])
+        )
+        let bw = try row(records, 0)
+        #expect(bw.average == 67.5)
+        #expect(records.averageText(bw.average) == "1:08")
+    }
+
     // MARK: - Beaten rows
 
     @Test func heavierWithMoreRepsBeatsARow() throws {

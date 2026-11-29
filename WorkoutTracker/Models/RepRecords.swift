@@ -8,7 +8,9 @@ import Foundation
 // The Rep Records table's data. For every load you've put on one lift: the
 // most you've done with it (and when you first managed that), what you did
 // the last time you used it, and whether a heavier load has already out-done
-// it. A best rather than an average, because a best is something to beat.
+// it. A best rather than an average, because a best is something to beat —
+// but the average sits beside it as the yardstick for LAST: was last time
+// above or below what you usually do here?
 
 struct RepRecords: Equatable {
 
@@ -21,6 +23,10 @@ struct RepRecords: Equatable {
         let best: Double
         /// The earliest session that reached `best` — when the record was set.
         let bestDate: Date
+        /// The mean of each session's best set at this load — the same
+        /// per-session number BEST and LAST are made of, so the three compare
+        /// like for like. Back-off and warm-up sets don't drag it down.
+        let average: Double
         /// The best set at this load in the newest session that used it.
         let last: Double
         let lastDate: Date
@@ -47,7 +53,11 @@ struct RepRecords: Equatable {
         guard let style = performed.dominantLoadStyle, style != .cardio else { return nil }
         self.style = style
 
-        struct Tally { var best: Double; var bestDate: Date; var last: Double; var lastDate: Date }
+        struct Tally {
+            var best: Double; var bestDate: Date
+            var last: Double; var lastDate: Date
+            var total: Double; var sessions: Int
+        }
         var tallies: [Double: Tally] = [:]
 
         // Oldest first, so a strictly better set moves the record's date
@@ -65,10 +75,13 @@ struct RepRecords: Equatable {
                     if value > tally.best { tally.best = value; tally.bestDate = session.date }
                     tally.last = value
                     tally.lastDate = session.date
+                    tally.total += value
+                    tally.sessions += 1
                     tallies[load] = tally
                 } else {
                     tallies[load] = Tally(best: value, bestDate: session.date,
-                                          last: value, lastDate: session.date)
+                                          last: value, lastDate: session.date,
+                                          total: value, sessions: 1)
                 }
             }
         }
@@ -80,6 +93,7 @@ struct RepRecords: Equatable {
             let tally = tallies[load]!
             defer { heavierBest = max(heavierBest, tally.best) }
             return Row(load: load, best: tally.best, bestDate: tally.bestDate,
+                       average: tally.total / Double(tally.sessions),
                        last: tally.last, lastDate: tally.lastDate,
                        isBeaten: heavierBest >= tally.best)
         }
@@ -103,6 +117,16 @@ struct RepRecords: Equatable {
     func valueText(_ value: Double) -> String {
         guard style == .timed else { return "\(Int(value))" }
         return Duration.seconds(value).formatted(.time(pattern: .minuteSecond))
+    }
+
+    /// An average rarely lands on a whole rep: one decimal, dropped when it
+    /// does (`8` · `8.3`). Holds round to the second — `1:07.5` would be
+    /// false precision for a stopwatch you thumbed by hand.
+    func averageText(_ value: Double) -> String {
+        guard style == .timed else {
+            return value.formatted(.number.precision(.fractionLength(0...1)))
+        }
+        return valueText(value.rounded())
     }
 }
 
