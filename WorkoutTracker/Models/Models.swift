@@ -824,4 +824,19 @@ extension Split {
     /// install, which is the price of letting the list be edited at all.
     static let builtIns: [Split] = [.upper, .lower, .push, .pull, .legs,
                                     .chestAndBack, .armAndShoulders, .fullBody]
+
+    /// The fixed split behind the Start screen's CARDIO card.
+    ///
+    /// Deliberately **not** in `builtIns` or `WorkoutViewModel.splits`: those
+    /// are the user's to rename, delete and reorder, and this one has to be
+    /// there every time. Every split mutator looks the id up in `splits`
+    /// first, so keeping it out of that list is what makes it uneditable — no
+    /// special-casing needed in the view model.
+    ///
+    /// No muscle groups, so the picker's split scope shows only its CARDIO
+    /// section. Past sessions copy it in like any split, which is how it gets
+    /// a Split Mix slice and a calendar colour by seniority, with no new hue.
+    /// The id `"cardio"` is permanent; a user split can't collide with it
+    /// because theirs are UUIDs.
+    static let cardio = Split(id: "cardio", name: "Cardio", muscleGroups: [])
 }

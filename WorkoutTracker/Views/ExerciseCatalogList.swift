@@ -84,8 +84,9 @@ struct ExerciseCatalogList<Footer: View>: View {
                         .bpLabel(BP.Color.textTertiary)
                 }
 
-                // weighted is the default assumption; only tag the others
-                if movement.loading != .external {
+                // weighted is the default assumption; only tag the others.
+                // Cardio rows already sit under a CARDIO header.
+                if movement.loading != .external && movement.loading != .cardio {
                     Text(movement.loading.code)
                         .bpLabel(BP.Color.textTertiary)
                 }

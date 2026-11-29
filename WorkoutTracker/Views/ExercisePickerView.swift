@@ -160,6 +160,8 @@ struct ExercisePickerView: View {
 
     private var emptyMessage: String {
         switch scope {
+        case .split where split.muscleGroups.isEmpty:
+            "No \(split.name.lowercased()) machine matches."
         case .split:
             "Nothing in a \(split.name) muscle group matches."
         case .all:

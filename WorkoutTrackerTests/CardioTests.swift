@@ -134,6 +134,37 @@ struct CardioTests {
         #expect([ExerciseEntry]().cardioOnlyTime == nil)
     }
 
+    // MARK: - Cardio split
+
+    /// Kept out of the seeds, so it never lands in the user's editable list
+    /// where it could be renamed or deleted.
+    @Test func cardioSplitIsFixedAndOutsideTheEditableList() {
+        #expect(Split.cardio.id == "cardio")
+        #expect(Split.cardio.muscleGroups.isEmpty)
+        #expect(!Split.builtIns.contains(Split.cardio))
+    }
+
+    /// No muscle groups means the picker's split scope is the machines alone.
+    @Test func cardioSplitPickerShowsOnlyMachines() {
+        let sections = CatalogSearch.sections(of: library, in: Split.cardio.muscleGroups, matching: "")
+        #expect(sections.map(\.id) == ["cardio"])
+    }
+
+    /// Morning cardio, weights at night: two sessions, two splits, two
+    /// colours, and the cardio one ranks by when it was first logged.
+    @Test func cardioSplitTakesAColourBySeniority() {
+        let morning = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: .now)!
+        let night = Calendar.current.date(bySettingHour: 19, minute: 0, second: 0, of: .now)!
+        let day = [
+            Workout(date: morning, entries: [entry(CardioCatalog.treadmill, [walk])], split: .cardio),
+            Workout(date: night, entries: [entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])],
+                    split: .push),
+        ]
+
+        #expect(day.splitSeniority == ["cardio": 0, "push": 1])
+        #expect(day.splitTokens["cardio"] != day.splitTokens["push"])
+    }
+
     // MARK: - Catalog
 
     @Test func catalogIsAllCardioWithUniqueIDs() {

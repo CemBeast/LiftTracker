@@ -56,6 +56,8 @@ struct StartWorkoutView: View {
                 } else {
                     grid
                 }
+
+                cardioCard
             }
             // Once a card is lifted the gesture belongs to it; disabling scroll
             // stops a lost gesture from turning into a page scroll mid-drag.
@@ -136,6 +138,56 @@ struct StartWorkoutView: View {
         .padding(.horizontal, BP.Space.lg)
         .padding(.vertical, BP.Space.md)
         .bpReorderSpace(reorder)
+    }
+
+    // MARK: - Cardio
+
+    /// The fixed CARDIO card under the grid — a session on `Split.cardio`.
+    ///
+    /// Full width and outside the grid, so it can't be dragged into the user's
+    /// splits or take an index number. A `Button` is safe here (the grid cards
+    /// use a tap gesture only because they nest a delete button). In edit mode
+    /// it dims and stops taking taps: there's nothing on it to edit.
+    private var cardioCard: some View {
+        Button { vm.startWorkout(split: .cardio) } label: {
+            VStack(alignment: .leading, spacing: BP.Space.sm) {
+                HStack(spacing: BP.Space.xs) {
+                    Text("Built-in")
+                        .bpLabel(BP.Color.accent.opacity(0.75))
+                    Spacer(minLength: 0)
+                    Text("\(CardioCatalog.all.count) MACH")
+                        .font(BP.Font.micro)
+                        .foregroundStyle(BP.Color.textTertiary)
+                        .lineLimit(1)
+                }
+
+                Text(Split.cardio.name)
+                    .font(BP.Font.heading)
+                    .textCase(.uppercase)
+                    .tracking(0.8)
+                    .foregroundStyle(BP.Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                BPRule(faint: true)
+
+                Text(CardioCatalog.all.map(\.name).joined(separator: " · "))
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textSecondary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .bpPanel()
+            .bpCornerMarks(BP.Color.accent)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .opacity(isEditing ? 0.4 : 1)
+        .allowsHitTesting(!isEditing)
+        .padding(.horizontal, BP.Space.lg)
+        .padding(.bottom, BP.Space.md)
     }
 
     private var emptyState: some View {
