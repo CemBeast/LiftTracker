@@ -74,12 +74,15 @@ struct TileValue: View {
 
     let value: String
     var unit: String?
+    /// Only ever `textPrimary` or a `GoalProgress` color — the number is
+    /// data, and goal progress is the one hue a figure may take (rule 3).
+    var color: Color = BP.Color.textPrimary
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value)
                 .font(BP.Font.figure)
-                .foregroundStyle(BP.Color.textPrimary)
+                .foregroundStyle(color)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
             if let unit {

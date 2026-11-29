@@ -50,6 +50,31 @@ extension Collection<Workout> {
     }
 }
 
+extension Collection<Workout> {
+
+    /// Minutes of cardio in the sessions dated inside `week`, end-exclusive
+    /// like `setsByMuscle(in:)`. Counts cardio logged anywhere — a warm-up
+    /// inside a push day as much as a Cardio-split session — because the
+    /// goal is about time on the machine, not which card started it.
+    func cardioMinutes(in week: DateInterval) -> Double {
+        filter { $0.date >= week.start && $0.date < week.end }
+            .flatMap(\.entries)
+            .flatMap(\.sets)
+            .reduce(0) { total, set in
+                if case .cardio(let seconds, _, _) = set.kind { total + seconds / 60 } else { total }
+            }
+    }
+}
+
+/// The weekly cardio target, in minutes.
+///
+/// 150 is the standard guideline for moderate aerobic activity a week. A
+/// stand-in like `WeeklySetGoal`: the Goals feature will let you set it, and
+/// everything reads it through here so that swap happens in one place.
+enum WeeklyCardioGoal {
+    static let minutes: Double = 150
+}
+
 /// The weekly set target for each muscle.
 ///
 /// A stand-in: every muscle is 5 so the progress colours can be tried out.

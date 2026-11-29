@@ -25,6 +25,7 @@ struct WorkoutHistoryView: View {
         case totalVolume
         case byExercise
         case advancedMetrics
+        case cardio
     }
 
     @State private var path: [Route] = []
@@ -71,6 +72,7 @@ struct WorkoutHistoryView: View {
                 case .totalVolume: TotalVolumeView()
                 case .byExercise: ExerciseIndexView()
                 case .advancedMetrics: AdvancedMetricsView()
+                case .cardio: CardioView()
                 }
             }
         }
@@ -193,7 +195,28 @@ struct WorkoutHistoryView: View {
                     tileLines(["Body weight", "Lift goals", "Sets / muscle"])
                 }
             }
+
+        // This Sunday–Saturday week's cardio minutes against the weekly goal,
+        // tinted by progress. Opens the week by machine and each machine's records.
+        case .cardio:
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.cardio) })) {
+                cardioWeek
+            }
         }
+    }
+
+    /// Live like Weekly Sets: includes the session being logged. The goal is
+    /// printed beside the number, so the tint is never the only signal.
+    private var cardioWeek: some View {
+        let calendar = TrainingWeek.calendar()
+        let thisWeek = TrainingWeek.interval(containing: .now, calendar: calendar)
+        let current = vm.trainedSessions.cardioMinutes(in: thisWeek)
+        let goal = WeeklyCardioGoal.minutes
+
+        return TileValue(value: Int(current).formatted(),
+                         unit: "/ \(Int(goal)) min",
+                         color: GoalProgress(current: current, goal: goal)?.color ?? BP.Color.textPrimary)
     }
 
     /// Small tertiary lines under a tile's icon — what it opens, or what it

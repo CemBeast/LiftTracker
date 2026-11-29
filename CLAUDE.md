@@ -65,7 +65,7 @@ near-square corners. It is deliberately not a stock-iOS look.
    **Goal progress:** `BP.Color.goalLow` (under ⅓ of goal) → `goalMid` (⅓–⅔)
    → `goalNear` (⅔ to under goal) → `goalMet`, mapped by `GoalProgress.color`.
    They tint the *text* of a figure measured against a goal — today only
-   Weekly Sets' CUR column — and nothing else: never interactive or
+   Weekly Sets' CUR column and the History Cardio tile's minutes — and nothing else: never interactive or
    structural, never `danger` or `accent`. They stay separate tokens from
    `recovery*`, `danger` and `live` even where the shades sit close, and the
    figure is always printed next to its goal so color is never the only signal.

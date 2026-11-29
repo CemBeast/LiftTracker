@@ -203,6 +203,33 @@ struct CardioTests {
         #expect(CardioCatalog.dials(for: CardioCatalog.jumpRope.defaultVariant).isEmpty)
     }
 
+    // MARK: - Weekly minutes
+
+    /// Counts cardio wherever it was logged, skips lifts and other weeks.
+    @Test func weeklyMinutesCountOnlyCardioInsideTheWeek() {
+        let calendar = TrainingWeek.calendar()
+        let week = TrainingWeek.interval(containing: .now, calendar: calendar)
+        let inWeek = week.start.addingTimeInterval(3600)
+        let lastWeek = week.start.addingTimeInterval(-3600)
+
+        let sessions = [
+            Workout(date: inWeek, entries: [entry(CardioCatalog.bike, [.cardio(seconds: 1800)])], split: .cardio),
+            // A warm-up inside a lift day still counts; the bench press doesn't.
+            Workout(date: inWeek, entries: [entry(CardioCatalog.treadmill, [.cardio(seconds: 600)]),
+                                            entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])],
+                    split: .push),
+            Workout(date: lastWeek, entries: [entry(CardioCatalog.jumpRope, [.cardio(seconds: 900)])], split: .cardio),
+        ]
+
+        #expect(sessions.cardioMinutes(in: week) == 40)
+        #expect(sessions.cardioMinutes(in: TrainingWeek.previous(week, calendar: calendar)) == 15)
+    }
+
+    @Test func cardioTileIsAHistoryTile() {
+        #expect(HistoryTileKind.allCases.last == .cardio)
+        #expect(HistoryTileKind.cardio.title == "Cardio")
+    }
+
     // MARK: - Catalog
 
     @Test func catalogIsAllCardioWithUniqueIDs() {
