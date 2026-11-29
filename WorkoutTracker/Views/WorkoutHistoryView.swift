@@ -175,15 +175,12 @@ struct WorkoutHistoryView: View {
                 glyph("chart.bar.xaxis")
             }
 
-        // Opens the hub. The lines under the icon are the hub's own entries,
-        // read from `AdvancedMetric`, so adding one there updates the tile.
+        // Opens the hub. Icon only — the hub lists its own entries, and the
+        // tile stays the same as more are added.
         case .advancedMetrics:
             HistoryTile(title: kind.title, index: index, minHeight: minHeight,
                         action: tap({ path.append(.advancedMetrics) })) {
-                VStack(spacing: BP.Space.sm) {
-                    glyph("plus.forwardslash.minus")
-                    tileLines(AdvancedMetric.allCases.map(\.title))
-                }
+                glyph("plus.forwardslash.minus")
             }
 
         // Placeholder until the Goals screen exists. No action, so it renders
