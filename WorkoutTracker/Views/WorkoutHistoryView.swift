@@ -208,7 +208,7 @@ struct WorkoutHistoryView: View {
         let calendar = TrainingWeek.calendar()
         let thisWeek = TrainingWeek.interval(containing: .now, calendar: calendar)
         let current = vm.trainedSessions.cardioMinutes(in: thisWeek)
-        let goal = WeeklyCardioGoal.minutes
+        let goal = vm.goals.weeklyCardioMinutes
 
         return TileValue(value: Int(current).formatted(),
                          unit: "/ \(Int(goal)) min",

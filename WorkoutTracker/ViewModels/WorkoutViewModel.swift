@@ -19,6 +19,8 @@ import Observation
     private static let tilesFilename   = "history-tiles.json"
     private static let weeklySetsOrderFilename = "weekly-sets-order.json"
     private static let exercisesFilename = "exercises.json"
+    private static let goalsFilename = "goals.json"
+    private static let weeklyGoalsOrderFilename = "weekly-goals-order.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -35,6 +37,14 @@ import Observation
     /// Weekly Sets' rows, in the order shown. Head-to-toe until the user drags
     /// one; like `historyTiles`, the set is fixed and only the order is theirs.
     private(set) var weeklySetsOrder: [MuscleGroup] = MuscleGroup.headToToe
+
+    /// Weekly Goals' rows. Its own order, separate from `weeklySetsOrder`, so
+    /// arranging one screen never shuffles the other.
+    private(set) var weeklyGoalsOrder: [MuscleGroup] = MuscleGroup.headToToe
+
+    /// What the user is aiming at. Views read it; edits go through the
+    /// `setWeekly…Goal` methods so every change is saved.
+    private(set) var goals = Goals()
 
     /// Lifts the user made themselves, in the order they were created. Only
     /// these are persisted — the built-in catalog ships with the app.
@@ -68,6 +78,9 @@ import Observation
         weeklySetsOrder = MuscleGroup.reconciledOrder(
             JSONStore.load([MuscleGroup].self, from: Self.weeklySetsOrderFilename))
         customMovements = JSONStore.load([Movement].self, from: Self.exercisesFilename) ?? []
+        weeklyGoalsOrder = MuscleGroup.reconciledOrder(
+            JSONStore.load([MuscleGroup].self, from: Self.weeklyGoalsOrderFilename))
+        goals = JSONStore.load(Goals.self, from: Self.goalsFilename) ?? Goals()
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A
@@ -150,6 +163,29 @@ import Observation
 
         weeklySetsOrder.insert(weeklySetsOrder.remove(at: from), at: to)
         JSONStore.save(weeklySetsOrder, to: Self.weeklySetsOrderFilename)
+    }
+
+    // MARK: - Goals
+
+    func setWeeklySetGoal(_ sets: Double, for muscle: MuscleGroup) {
+        goals.setWeeklySetGoal(sets, for: muscle)
+        JSONStore.save(goals, to: Self.goalsFilename)
+    }
+
+    func setWeeklyCardioGoal(_ minutes: Double) {
+        goals.setWeeklyCardioMinutes(minutes)
+        JSONStore.save(goals, to: Self.goalsFilename)
+    }
+
+    /// Same live-during-the-drag contract as `moveSplit`.
+    func moveWeeklyGoalsMuscle(from: Int, to: Int) {
+        guard from != to,
+              weeklyGoalsOrder.indices.contains(from),
+              weeklyGoalsOrder.indices.contains(to)
+        else { return }
+
+        weeklyGoalsOrder.insert(weeklyGoalsOrder.remove(at: from), at: to)
+        JSONStore.save(weeklyGoalsOrder, to: Self.weeklyGoalsOrderFilename)
     }
 
     // MARK: - Custom exercises

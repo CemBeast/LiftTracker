@@ -100,7 +100,7 @@ struct WeeklySetsView: View {
                     row(muscle,
                         last: last[muscle] ?? 0,
                         current: current[muscle] ?? 0,
-                        goal: WeeklySetGoal.goal(for: muscle))
+                        goal: vm.goals.weeklySetGoal(for: muscle))
                 }
             }
         }

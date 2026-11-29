@@ -53,10 +53,6 @@ struct WeeklySetsTests {
         #expect(GoalProgress(current: 3, goal: 0) == nil)
     }
 
-    @Test func goalIsFiveForEveryMuscle() {
-        #expect(MuscleGroup.allCases.allSatisfy { WeeklySetGoal.goal(for: $0) == 5 })
-    }
-
     // MARK: - Weeks
 
     @Test func sundayStartsTheWeekEvenInAMondayFirstLocale() {
