@@ -458,9 +458,13 @@ struct Workout: Identifiable, Codable, Equatable {
     /// field `WorkoutViewModel.updateSplit` rewrites, since it's what History and
     /// the Split Mix donut label rows with.
     var split: Split
+    /// The template this session was started from, if any. Whether it still
+    /// *follows* that template is `followsTemplate`, worked out from what was
+    /// logged — see `Templates.swift`.
+    var template: TemplateStamp? = nil
 
     // Spelled out rather than synthesized because the decoder below needs them.
-    enum CodingKeys: String, CodingKey { case id, date, entries, split }
+    enum CodingKeys: String, CodingKey { case id, date, entries, split, template }
 }
 
 extension Workout {
@@ -473,6 +477,8 @@ extension Workout {
         id      = try container.decode(UUID.self, forKey: .id)
         date    = try container.decode(Date.self, forKey: .date)
         entries = try container.decodeIfPresent([ExerciseEntry].self, forKey: .entries) ?? []
+        // Sessions from before templates existed weren't started from one.
+        template = try container.decodeIfPresent(TemplateStamp.self, forKey: .template)
 
         if let legacyID = try? container.decode(String.self, forKey: .split) {
             // An unrecognised id can only come from a build we don't know about;

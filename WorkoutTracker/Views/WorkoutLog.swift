@@ -343,12 +343,7 @@ struct WorkoutLog: View {
                                                       before: workout.date)?.first {
             kind = openingSet.kind
         } else {
-            switch entry.exercise.loading {
-            case .external:   kind = .weighted(weight: 0, reps: 0)
-            case .bodyweight: kind = .bodyweight(reps: 0)
-            case .timed:      kind = .timed(seconds: 0)
-            case .cardio:     kind = .cardio(seconds: 0)
-            }
+            kind = .blank(entry.exercise.loading)
         }
         edit { $0.addSet(kind, toEntry: entry.id) }
     }

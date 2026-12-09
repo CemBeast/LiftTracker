@@ -22,6 +22,7 @@ import Observation
     private static let goalsFilename = "goals.json"
     private static let measurementsFilename = "measurements.json"
     private static let profileFilename = "profile.json"
+    private static let templatesFilename = "templates.json"
 
     /// Finished workouts.
     private(set) var workouts: [Workout] = []
@@ -49,6 +50,10 @@ import Observation
 
     /// Sex and height — what the body-fat estimate needs besides the tape.
     private(set) var profile = BodyProfile()
+
+    /// Split days with their lifts written down, in the order they were made.
+    /// Locked once created except for the name — see `Templates.swift`.
+    private(set) var templates: [WorkoutTemplate] = []
 
     /// Lifts the user made themselves, in the order they were created. Only
     /// these are persisted — the built-in catalog ships with the app.
@@ -90,6 +95,7 @@ import Observation
             .filter { !$0.isEmpty }
             .sorted { $0.date < $1.date }
         profile = JSONStore.load(BodyProfile.self, from: Self.profileFilename) ?? BodyProfile()
+        templates = JSONStore.load([WorkoutTemplate].self, from: Self.templatesFilename) ?? []
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A
@@ -379,6 +385,16 @@ import Observation
             saveHistory()
         }
 
+        // Templates keep the split's current name and groups: the picker in
+        // their editor filters by the groups, and the Templates tab files
+        // each one under its split's name.
+        if templates.contains(where: { $0.split.id == id }) {
+            for j in templates.indices where templates[j].split.id == id {
+                templates[j].split = splits[i]
+            }
+            saveTemplates()
+        }
+
         // The live session takes the groups too, not just the name: the exercise
         // picker filters by them, so a session in progress should immediately
         // offer whatever the split now covers.
@@ -414,7 +430,76 @@ import Observation
         saveSplits()
     }
 
+    // MARK: - Templates
+
+    private func saveTemplates() {
+        JSONStore.save(templates, to: Self.templatesFilename)
+    }
+
+    /// Whether another template already has this name. Two "Push A"s would
+    /// be impossible to tell apart on the Templates tab or in a comparison.
+    func templateNameExists(_ name: String, excluding id: UUID? = nil) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return templates.contains {
+            $0.id != id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    /// Creates a template. Refused without a name, a unique name, or at least
+    /// one exercise. The list is final from here — see `Templates.swift`.
+    @discardableResult
+    func addTemplate(name: String, split: Split, exercises: [TemplateExercise]) -> WorkoutTemplate? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !exercises.isEmpty, !templateNameExists(trimmed) else { return nil }
+
+        let template = WorkoutTemplate(name: trimmed, split: split, exercises: exercises)
+        templates.append(template)
+        saveTemplates()
+        return template
+    }
+
+    /// The only edit a template takes. Pushed into every session started from
+    /// it, the way a split rename is, so history and comparisons don't show
+    /// one template under two names.
+    func renameTemplate(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !templateNameExists(trimmed, excluding: id),
+              let i = templates.firstIndex(where: { $0.id == id })
+        else { return }
+
+        templates[i].name = trimmed
+        saveTemplates()
+
+        let stamped = workouts.indices.filter { workouts[$0].template?.id == id }
+        if !stamped.isEmpty {
+            for j in stamped { workouts[j].template?.name = trimmed }
+            saveHistory()
+        }
+        if activeWorkout?.template?.id == id {
+            activeWorkout?.template?.name = trimmed
+            saveActive()
+        }
+    }
+
+    /// Takes a template off the Templates tab. Sessions started from it keep
+    /// their stamp — name and exercise list — so they still know whether they
+    /// followed it.
+    func deleteTemplate(_ id: UUID) {
+        templates.removeAll { $0.id == id }
+        saveTemplates()
+    }
+
     // MARK: - Session lifecycle
+
+    /// Opens a session of `template`, its exercises and set rows in place.
+    /// Logged on the split as it is now; a template whose split has since
+    /// been deleted runs on the copy it kept.
+    func startWorkout(template: WorkoutTemplate) {
+        guard activeWorkout == nil else { return }
+        let split = splits.first { $0.id == template.split.id } ?? template.split
+        activeWorkout = template.startingWorkout(history: workouts, split: split)
+        saveActive()
+    }
 
     func startWorkout(split: Split) {
         guard activeWorkout == nil else { return }   // never clobber a session in progress
