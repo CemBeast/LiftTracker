@@ -51,8 +51,11 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Header
 
+    /// A template session is titled with the template ("Push A"); the split
+    /// it logs as is on the Start card you tapped and in History.
     private func header(for workout: Workout) -> some View {
-        BPHeader(title: workout.split.name, subtitle: readout(for: workout)) {
+        BPHeader(title: workout.template?.name ?? workout.split.name,
+                 subtitle: readout(for: workout)) {
             BPStamp(text: workout.date.bpStamp)
         }
     }
@@ -63,6 +66,12 @@ struct ActiveWorkoutView: View {
         let exercises = workout.entries.count
         let sets = workout.entries.reduce(0) { $0 + $1.sets.count }
         var parts = ["\(exercises) EX", "\(sets) SETS"]
+        // Live, from what's logged: add a lift and it reads OFF TEMPLATE the
+        // moment it has a set; remove it again and it's back ON. Words rather
+        // than a colour, so the state is never carried by hue alone.
+        if workout.template != nil {
+            parts.insert(workout.followsTemplate ? "ON TEMPLATE" : "OFF TEMPLATE", at: 0)
+        }
         if workout.entries.volume > 0 {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) LB")
         } else if let time = workout.entries.cardioOnlyTime {

@@ -48,6 +48,9 @@ struct WorkoutDetailView: View {
     /// tapping again keeps the notice up instead of racing an old timer.
     @State private var lockNoticeTap: UUID?
 
+    /// "Save as Template" — opens the template editor drafted from this day.
+    @State private var savingTemplate = false
+
     /// No editing history while a session is being logged. Two workouts open
     /// for editing at once is the kind of thing that ends with a set typed
     /// into the wrong one.
@@ -109,6 +112,9 @@ struct WorkoutDetailView: View {
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
         .bpSwipeBackGuard(isActive: hasUnsavedChanges) { confirmingLeave = true }
+        .sheet(isPresented: $savingTemplate) {
+            TemplateEditorView(draft: .init(workout: saved))
+        }
         .bpConfirm(
             "Discard your changes?",
             message: "Your edits to this workout haven't been saved.",
@@ -125,7 +131,7 @@ struct WorkoutDetailView: View {
     private var header: some View {
         let shown = draft ?? saved
 
-        return BPHeader(title: shown.split.name,
+        return BPHeader(title: shown.template?.name ?? shown.split.name,
                         subtitle: subtitle(for: shown),
                         onBack: leave) {
             HStack(spacing: BP.Space.md) {
@@ -164,6 +170,11 @@ struct WorkoutDetailView: View {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
         } else if let time = workout.entries.cardioOnlyTime {
             parts.append(time)
+        }
+        // Same words as the live header: whether this day still counts as a
+        // session of its template, from what it logged.
+        if workout.template != nil {
+            parts.insert(workout.followsTemplate ? "On template" : "Off template", at: 0)
         }
         if draft != nil { parts.insert("Editing", at: 0) }
         return parts.joined(separator: " · ")
@@ -236,6 +247,12 @@ struct WorkoutDetailView: View {
                 ForEach(saved.entries) { entry in
                     panel(for: entry)
                 }
+
+                // Last, under the exercises it would copy: the day's lifts,
+                // set counts and rep ranges become a template to repeat.
+                Button("Save as Template") { savingTemplate = true }
+                    .buttonStyle(.bp)
+                    .padding(.top, BP.Space.xs)
             }
             .padding(.horizontal, BP.Space.lg)
             .padding(.vertical, BP.Space.md)

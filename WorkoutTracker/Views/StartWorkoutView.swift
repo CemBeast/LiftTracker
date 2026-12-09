@@ -15,7 +15,14 @@ import SwiftUI
 /// trailing corner), edit (tapping the card) and reorder (dragging it) are all
 /// live at once. Splitting those into separate top-level buttons would be three
 /// modes to be lost between instead of one.
+///
+/// Two tabs share the screen: SPLITS (the grid, plus Cardio) and TEMPLATES
+/// (split days with their lifts written down — `TemplateList`). Edit mode and
+/// the add button follow whichever tab is showing.
 struct StartWorkoutView: View {
+
+    /// Persisted by raw value, so the screen reopens on the tab you use.
+    enum Tab: String { case splits, templates }
 
     @Environment(WorkoutViewModel.self) private var vm
     /// Re-tapping the Workout tab — see `EnvironmentValues.tabReselects`.
@@ -28,6 +35,23 @@ struct StartWorkoutView: View {
     @State private var pendingDeletion: Split?
     @State private var isEditing = false
     @State private var showingLibrary = false
+
+    @AppStorage("start-tab") private var tab: Tab = .splits
+    @State private var templateTarget: TemplateTarget?
+    @State private var pendingTemplateDeletion: WorkoutTemplate?
+
+    /// Same one-optional-two-sheets reasoning as `EditorTarget`.
+    private enum TemplateTarget: Identifiable {
+        case new
+        case existing(WorkoutTemplate)
+
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .existing(let template): template.id.uuidString
+            }
+        }
+    }
 
     @State private var reorder = BPReorder()
 
@@ -53,13 +77,21 @@ struct StartWorkoutView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                if vm.splits.isEmpty {
-                    emptyState
-                } else {
-                    grid
-                }
+                switch tab {
+                case .splits:
+                    if vm.splits.isEmpty {
+                        emptyState
+                    } else {
+                        grid
+                    }
 
-                cardioCard
+                    cardioCard
+
+                case .templates:
+                    TemplateList(isEditing: isEditing,
+                                 onOpen: { templateTarget = .existing($0) },
+                                 onDelete: { pendingTemplateDeletion = $0 })
+                }
             }
             // Locks hand scrolling while a card is held, and scrolls for you
             // when it's held near the top or bottom edge.
@@ -69,8 +101,27 @@ struct StartWorkoutView: View {
             .toolbar(.hidden, for: .navigationBar)
             // Nothing left to edit — drop the mode rather than leave the user
             // staring at a `[DONE]` over an empty screen.
-            .onChange(of: vm.splits.isEmpty) { _, empty in
+            .onChange(of: currentListIsEmpty) { _, empty in
                 if empty { isEditing = false }
+            }
+            // Edit mode belongs to the tab it was switched on in.
+            .onChange(of: tab) { isEditing = false }
+            .sheet(item: $templateTarget) { target in
+                switch target {
+                case .new:                   TemplateEditorView()
+                case .existing(let template): TemplateEditorView(locked: template)
+                }
+            }
+            .bpConfirm(
+                "Delete \(pendingTemplateDeletion?.name ?? "this template")?",
+                message: "Sessions you've already logged from it are kept.",
+                confirm: "Delete",
+                cancel: "Keep",
+                isPresented: .init(get: { pendingTemplateDeletion != nil },
+                                   set: { if !$0 { pendingTemplateDeletion = nil } })
+            ) { [target = pendingTemplateDeletion] in
+                guard let target else { return }
+                withAnimation(.snappy(duration: 0.2)) { vm.deleteTemplate(target.id) }
             }
             .sheet(item: $editorTarget) { target in
                 switch target {
@@ -235,16 +286,23 @@ struct StartWorkoutView: View {
                     // so the datestamp doesn't slide sideways as splits come
                     // and go.
                     BPEditToggle(isEditing: $isEditing)
-                        .opacity(vm.splits.isEmpty ? 0 : 1)
-                        .allowsHitTesting(!vm.splits.isEmpty)
+                        .opacity(currentListIsEmpty ? 0 : 1)
+                        .allowsHitTesting(!currentListIsEmpty)
                 }
             }
+
+            BPSegmented(options: [(Tab.splits, "Splits"), (Tab.templates, "Templates")],
+                        selection: $tab)
+                .padding(.horizontal, BP.Space.lg)
 
             // Side by side: stacking them would push the grid down another
             // row on an SE. The library is where exercises are created, so
             // this opens it rather than jumping straight to a blank form.
             HStack(spacing: BP.Space.sm) {
-                Button("+ Add Split") { editorTarget = .new }
+                switch tab {
+                case .splits:    Button("+ Add Split") { editorTarget = .new }
+                case .templates: Button("+ New Template") { templateTarget = .new }
+                }
                 Button("Exercises ›") { showingLibrary = true }
             }
             .buttonStyle(.bp)
@@ -259,7 +317,18 @@ struct StartWorkoutView: View {
     /// The subtitle is the only place the drag is explained — a jiggling card
     /// says "you can delete this", not "you can move this".
     private var subtitle: String {
-        isEditing ? "Tap to edit · hold to reorder" : "Select a split"
+        switch tab {
+        case .splits:    isEditing ? "Tap to edit · hold to reorder" : "Select a split"
+        case .templates: isEditing ? "Tap to rename or duplicate" : "Select a template"
+        }
+    }
+
+    /// Whether the showing tab has anything for `[EDIT]` to act on.
+    private var currentListIsEmpty: Bool {
+        switch tab {
+        case .splits:    vm.splits.isEmpty
+        case .templates: vm.templates.isEmpty
+        }
     }
 
     // MARK: - Card
