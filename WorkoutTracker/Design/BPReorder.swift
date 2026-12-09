@@ -112,6 +112,16 @@ final class BPReorder {
         lastLocation = nil
     }
 
+    /// Back to the top of the list — what re-tapping a tab does once you're
+    /// already on its first screen.
+    ///
+    /// Lives here because this object already owns the list's
+    /// `ScrollPosition` for auto-scroll, and a scroll view follows only one;
+    /// a second `.scrollPosition` on the same view would fight this one.
+    func scrollToTop() {
+        withAnimation(.snappy) { scrollPosition.scrollTo(edge: .top) }
+    }
+
     /// One frame of auto-scroll. Returns false when there's nothing to do —
     /// finger away from the edges, or the list already at that end.
     fileprivate func autoScrollStep() -> Bool {

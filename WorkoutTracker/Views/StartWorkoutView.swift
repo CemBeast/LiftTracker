@@ -18,6 +18,8 @@ import SwiftUI
 struct StartWorkoutView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
+    /// Re-tapping the Workout tab — see `EnvironmentValues.tabReselects`.
+    @Environment(\.tabReselects) private var popToRoot
 
     /// One optional drives both sheets — `nil` closes, `.new` composes, and
     /// `.existing` edits. Two independent booleans could both be true at once,
@@ -84,6 +86,15 @@ struct StartWorkoutView: View {
             }
             .navigationDestination(isPresented: $showingLibrary) {
                 ExerciseLibraryView()
+            }
+            // Re-tapping Workout: first tap backs out of the library (its
+            // detail page goes with it), the next one scrolls to the top.
+            .onChange(of: popToRoot) {
+                if showingLibrary {
+                    showingLibrary = false
+                } else {
+                    reorder.scrollToTop()
+                }
             }
             .bpConfirm(
                 "Delete \(pendingDeletion?.name ?? "this split")?",

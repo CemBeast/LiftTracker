@@ -33,6 +33,18 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
+extension EnvironmentValues {
+    /// Bumped each time the user taps the tab they're already on. A screen
+    /// that pushes things watches it with `.onChange` and pops back.
+    ///
+    /// In the environment rather than passed down: the Workout tab's pushes
+    /// live two and three views deep (Start → library, log → lift history),
+    /// and each owner just reads it. A counter, not a Bool, so every tap means
+    /// "pop" once with nothing to reset. `Main` keeps one per tab, so
+    /// re-tapping History never yanks the Workout tab out from under you.
+    @Entry var tabReselects = 0
+}
+
 /// Hand-drawn replacement for the system tab bar.
 ///
 /// iOS 26's tab bar is a floating translucent capsule — the opposite of this

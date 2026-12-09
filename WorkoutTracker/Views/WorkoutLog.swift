@@ -23,6 +23,8 @@ struct WorkoutLog: View {
     var holdOpensHistory = false
 
     @Environment(WorkoutViewModel.self) private var vm
+    /// Re-tapping the Workout tab — see `EnvironmentValues.tabReselects`.
+    @Environment(\.tabReselects) private var popToRoot
 
     @State private var showingPicker = false
 
@@ -48,6 +50,9 @@ struct WorkoutLog: View {
         let title: String
     }
 
+    /// Only ever moved by re-tapping the tab; scrolling by hand doesn't need it.
+    @State private var scroll = ScrollPosition(edge: .top)
+
     var body: some View {
         ScrollView {
             // Eager, not lazy: when the keyboard opens the viewport shrinks,
@@ -66,6 +71,7 @@ struct WorkoutLog: View {
             .padding(.horizontal, BP.Space.lg)
             .padding(.vertical, BP.Space.md)
         }
+        .scrollPosition($scroll)
         .sheet(isPresented: $showingPicker) {
             ExercisePickerView(
                 split: workout.split,
@@ -80,6 +86,16 @@ struct WorkoutLog: View {
         }
         .navigationDestination(item: $history) { target in
             ExerciseHistoryDestination(variantID: target.variantID, title: target.title)
+        }
+        // Re-tapping the tab: first tap backs out of the lift's history
+        // (anything opened from it goes too, being pushed on top of it), the
+        // next one scrolls back to the first exercise.
+        .onChange(of: popToRoot) {
+            if history != nil {
+                history = nil
+            } else {
+                withAnimation(.snappy) { scroll.scrollTo(edge: .top) }
+            }
         }
     }
 

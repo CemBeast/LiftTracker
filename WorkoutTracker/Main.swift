@@ -10,8 +10,9 @@ import SwiftUI
 struct Main: View {
 
     @State private var tab: AppTab = .workout
-    /// Bumped when History is re-tapped; the screen pops to its root on change.
-    @State private var historyPopToRoot = 0
+    /// How many times each tab has been re-tapped; handed to that tab as
+    /// `\.tabReselects`, and its screens pop to their root on change.
+    @State private var reselects: [AppTab: Int] = [:]
 
     var body: some View {
         // Still a real TabView, just with its own bar hidden: switching with a
@@ -28,19 +29,22 @@ struct Main: View {
                 Tab(value: AppTab.avatar) {
                     AvatarView()
                         .toolbar(.hidden, for: .tabBar)
+                        .environment(\.tabReselects, reselects[.avatar, default: 0])
                 }
                 Tab(value: AppTab.workout) {
                     WorkoutTabView()
                         .toolbar(.hidden, for: .tabBar)
+                        .environment(\.tabReselects, reselects[.workout, default: 0])
                 }
                 Tab(value: AppTab.history) {
-                    WorkoutHistoryView(popToRoot: historyPopToRoot)
+                    WorkoutHistoryView()
                         .toolbar(.hidden, for: .tabBar)
+                        .environment(\.tabReselects, reselects[.history, default: 0])
                 }
             }
 
             BPTabBar(selection: $tab) { reselected in
-                if reselected == .history { historyPopToRoot += 1 }
+                reselects[reselected, default: 0] += 1
             }
         }
         // The grid is *not* applied here: a NavigationStack paints its own

@@ -11,9 +11,8 @@ struct WorkoutHistoryView: View {
 
     @Environment(WorkoutViewModel.self) private var vm
 
-    /// A counter, not a Bool: each change means "pop to root" once, with
-    /// nothing to reset afterwards.
-    var popToRoot = 0
+    /// Re-tapping the History tab — see `EnvironmentValues.tabReselects`.
+    @Environment(\.tabReselects) private var popToRoot
 
     /// Where a tile can take you. A single path with one destination handler
     /// beats stacking several `navigationDestination(isPresented:)` modifiers,
@@ -81,7 +80,13 @@ struct WorkoutHistoryView: View {
         // Clearing the path also drops the screens pushed on top of a route by
         // plain `NavigationLink`s (By Exercise → variants → sessions), since
         // they belong to the route entry that's being removed.
-        .onChange(of: popToRoot) { path.removeAll() }
+        .onChange(of: popToRoot) {
+            if path.isEmpty {
+                reorder.scrollToTop()
+            } else {
+                path.removeAll()
+            }
+        }
     }
 
     /// The subtitle is the only place the drag is explained — a jiggling tile
