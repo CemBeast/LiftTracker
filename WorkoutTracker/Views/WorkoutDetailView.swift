@@ -260,7 +260,8 @@ struct WorkoutDetailView: View {
                             expanded.insert(entry.id)
                         }
                     }
-                }
+                },
+                isDeload: entry.isDeload
             ) {
                 // Read-back only: this panel isn't used while editing, so the
                 // link never points at a draft that hasn't been saved yet.

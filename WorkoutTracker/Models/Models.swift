@@ -408,8 +408,17 @@ struct ExerciseEntry: Identifiable, Codable, Equatable {
     /// this came from can't rewrite or orphan the session.
     var exercise: Variant
     var sets: [WorkoutSet] = []
+    /// A deliberately light session of this lift.
+    ///
+    /// Per exercise, not per workout or week, so you can deload one lift and
+    /// push the rest. The work still happened, so it counts everywhere work
+    /// counts — weekly sets, recovery, sessions, total volume. It's kept out
+    /// of anything that judges *performance*: rep records, the progress line
+    /// (drawn hollow, off the line), and "last time" for prefill, so the week
+    /// after a deload picks up from your real numbers.
+    var isDeload = false
 
-    enum CodingKeys: String, CodingKey { case id, exercise, sets }
+    enum CodingKeys: String, CodingKey { case id, exercise, sets, isDeload }
 }
 
 extension ExerciseEntry {
@@ -422,6 +431,8 @@ extension ExerciseEntry {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id   = try container.decode(UUID.self, forKey: .id)
         sets = try container.decodeIfPresent([WorkoutSet].self, forKey: .sets) ?? []
+        // Everything logged before deloads existed was a normal session.
+        isDeload = try container.decodeIfPresent(Bool.self, forKey: .isDeload) ?? false
 
         if let variant = try? container.decode(Variant.self, forKey: .exercise) {
             exercise = variant
@@ -656,6 +667,9 @@ struct LoggedSession: Identifiable {
     let id: UUID
     let date: Date
     var sets: [WorkoutSet]
+    /// Every entry of this lift in that workout was marked deload — see
+    /// `ExerciseEntry.isDeload`.
+    var isDeload = false
 }
 
 /// One exact variant you've logged, with every session of it, newest first.
@@ -735,9 +749,12 @@ extension Collection<Workout> {
                 var variant = bucket.variants[entry.exercise.id]
                     ?? VariantBucket(name: entry.exercise.name)
 
+                // Starts as a deload and stays one only while every entry of
+                // the lift that day was — one real set of it is a real session.
                 var session = variant.sessions[workout.id]
-                    ?? LoggedSession(id: workout.id, date: workout.date, sets: [])
+                    ?? LoggedSession(id: workout.id, date: workout.date, sets: [], isDeload: true)
                 session.sets += entry.sets
+                session.isDeload = session.isDeload && entry.isDeload
 
                 variant.sessions[workout.id] = session
                 bucket.variants[entry.exercise.id] = variant

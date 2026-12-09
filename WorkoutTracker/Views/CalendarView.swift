@@ -444,7 +444,7 @@ private struct DayPanel: View {
                 withAnimation(.snappy(duration: 0.2)) {
                     if isExpanded { expanded.remove(entry.id) } else { expanded.insert(entry.id) }
                 }
-            }) {
+            }, isDeload: entry.isDeload) {
                 // An entry with no sets isn't in the history fold, so there'd
                 // be nothing on the other side of the link.
                 if !entry.sets.isEmpty {

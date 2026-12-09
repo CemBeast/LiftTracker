@@ -166,7 +166,8 @@ struct WorkoutLog: View {
                 detail: isExpanded ? lastPerformanceSummary(for: entry.exercise) : nil,
                 isExpanded: isExpanded,
                 toggle: { toggle(entry.id, isExpanded: isExpanded) },
-                onLongPress: holdOpensHistory ? { openHistory(for: entry) } : nil
+                onLongPress: holdOpensHistory ? { openHistory(for: entry) } : nil,
+                isDeload: entry.isDeload
             ) {
                 HStack(spacing: 0) {
                     // Added weight is a property of the exercise, not of one
@@ -252,11 +253,15 @@ struct WorkoutLog: View {
         .bpCornerMarks(isExpanded ? BP.Color.accent : BP.Color.accent.opacity(0.4))
     }
 
-    /// Per-exercise totals along the bottom of its panel.
+    /// Per-exercise totals along the bottom of its panel, with the deload
+    /// switch on the right.
+    ///
+    /// The totals moved left to make room: the header row is already full on
+    /// an SE (collapse, name, `[+WT]`, swap, delete), and the footer is the one
+    /// line with space to spare.
     private func footer(for entry: ExerciseEntry) -> some View {
-        HStack {
+        HStack(spacing: BP.Space.md) {
             Text("Sets \(String(format: "%02d", entry.sets.count))").bpLabel(BP.Color.textTertiary)
-            Spacer()
             if entry.exercise.loading == .cardio {
                 Text(entry.sets.cardioTotal)
                     .bpLabel(BP.Color.textTertiary)
@@ -264,9 +269,30 @@ struct WorkoutLog: View {
                 Text("Vol \([entry].volume.formatted(.number.precision(.fractionLength(0)))) lb")
                     .bpLabel(BP.Color.textTertiary)
             }
+            Spacer(minLength: 0)
+            // Cardio has no records or progress line for a deload to protect.
+            if entry.exercise.loading != .cardio {
+                deloadToggle(for: entry)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+    }
+
+    /// `[ ] DELOAD` / `[×] DELOAD` — bracketed like `[+WT]`, accent while on.
+    private func deloadToggle(for entry: ExerciseEntry) -> some View {
+        Button {
+            edit { $0.setDeload(!entry.isDeload, forEntry: entry.id) }
+        } label: {
+            Text(entry.isDeload ? "[×] Deload" : "[ ] Deload")
+                .bpLabel(entry.isDeload ? BP.Color.accent : BP.Color.textTertiary)
+                .fixedSize()
+                .frame(height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Deload")
+        .accessibilityValue(entry.isDeload ? "On" : "Off")
     }
 
     /// Open once you've asked for it, and open on its own the moment any set

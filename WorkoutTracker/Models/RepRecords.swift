@@ -48,7 +48,10 @@ struct RepRecords: Equatable {
     /// Like `LiftProgress`, a variant with mixed set shapes (hand-edited or
     /// legacy history) keeps the most common one; reps and seconds can't
     /// share a column.
-    init?(sessions: [LoggedSession]) {
+    init?(sessions all: [LoggedSession]) {
+        // A deload is light on purpose — it can't set a record, and its LAST
+        // would read as a step backwards. Nothing but deloads, no table.
+        let sessions = all.filter { !$0.isDeload }
         let performed = sessions.flatMap(\.sets).map(\.kind).filter(\.wasPerformed)
         guard let style = performed.dominantLoadStyle, style != .cardio else { return nil }
         self.style = style

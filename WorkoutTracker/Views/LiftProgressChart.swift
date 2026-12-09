@@ -256,7 +256,9 @@ struct LiftProgressChart: View {
 
     private func chart(_ points: [ProgressPoint], scale: ValueScale, bands: Bands,
                        visible: [ProgressPoint], lit: ProgressPoint?) -> some View {
-        let layout = LineLayout(points, plotsLoad: metric == .load,
+        // The line runs through real sessions only; deloads sit off it as
+        // hollow squares, so a planned light week can't dip the trend.
+        let layout = LineLayout(points.filter { !$0.isDeload }, plotsLoad: metric == .load,
                                 labelsEveryPoint: range == .month, unit: progress.unit)
         let earliest = range.earliestStart(first: points.first?.date)
         let end = range.latestStart().addingTimeInterval(range.visibleLength)
@@ -291,6 +293,19 @@ struct LiftProgressChart: View {
                                 .foregroundStyle(BP.Color.textSecondary)
                                 .lineLimit(1)
                         }
+                    }
+            }
+
+            // Same hollow square the measurements chart uses for an estimate:
+            // a point that's there, but isn't a reading of where you are.
+            ForEach(points.filter(\.isDeload)) { point in
+                PointMark(x: .value("Date", point.date),
+                          y: .value(metric.title, point.top))
+                    .symbol {
+                        Rectangle()
+                            .strokeBorder(BP.Color.accent, lineWidth: 1.5)
+                            .background(BP.Color.base)
+                            .frame(width: BP.Chart.pointSide, height: BP.Chart.pointSide)
                     }
             }
 

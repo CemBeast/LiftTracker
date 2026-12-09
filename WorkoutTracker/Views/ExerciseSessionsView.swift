@@ -121,7 +121,8 @@ struct ExerciseSessionsView: View {
                 name: session.date.bpStamp,
                 detail: session.sets.summaryLine,
                 isExpanded: isExpanded,
-                toggle: { toggle(session.id) }
+                toggle: { toggle(session.id) },
+                isDeload: session.isDeload
             ) {
                 // How long ago sits where the workout detail puts its delete
                 // button. It's what the previous screen showed for this row, so

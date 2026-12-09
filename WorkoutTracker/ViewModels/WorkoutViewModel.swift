@@ -496,9 +496,24 @@ import Observation
     /// session, that keeps "last time" meaning the session *before* it, not
     /// that session itself or anything you logged since.
     func lastPerformance(of exercise: Variant, before date: Date = .distantFuture) -> [WorkoutSet]? {
-        for workout in recentWorkouts where workout.date < date {
-            if let entry = workout.entries.first(where: { $0.exercise.id == exercise.id }),
-               !entry.sets.isEmpty {
+        workouts.lastPerformance(of: exercise, before: date)
+    }
+}
+
+extension Collection<Workout> {
+
+    /// `WorkoutViewModel.lastPerformance`, on any history — so it can be
+    /// tested without a view model reading from disk.
+    ///
+    /// Deloads are skipped: the session after one should start from your real
+    /// numbers, not the light ones. That holds even when the session asking is
+    /// itself a deload — it prefills your real working weights, and you take
+    /// them down from there.
+    func lastPerformance(of exercise: Variant, before date: Date = .distantFuture) -> [WorkoutSet]? {
+        for workout in sorted(by: { $0.date > $1.date }) where workout.date < date {
+            if let entry = workout.entries.first(where: {
+                $0.exercise.id == exercise.id && !$0.isDeload && !$0.sets.isEmpty
+            }) {
                 return entry.sets
             }
         }

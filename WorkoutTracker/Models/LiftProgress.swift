@@ -35,6 +35,10 @@ struct ProgressPoint: Identifiable, Equatable {
     /// Reps across every set (weighted, bodyweight) or seconds (timed). Lets
     /// the chart notice more work at the same set count.
     let total: Double
+    /// A deload session — or a week of nothing but. Drawn hollow and left off
+    /// the line, so a planned light week can't read as lost strength. Its sets
+    /// still stand in the bars: the work happened.
+    var isDeload = false
 
     var id: Date { date }
 
@@ -144,14 +148,19 @@ struct LiftProgress {
 
         return weeks
             .compactMap { start, points in
-                guard let best = points.max(by: { $0.rank < $1.rank }) else { return nil }
+                // A week's best comes from its real sessions; only a week of
+                // nothing but deloads is a deload point.
+                let real = points.filter { !$0.isDeload }
+                let pool = real.isEmpty ? points : real
+                guard let best = pool.max(by: { $0.rank < $1.rank }) else { return nil }
                 return ProgressPoint(date: start,
                                      session: best.session,
                                      top: best.top,
                                      value: best.value,
                                      added: best.added,
                                      sets: points.map(\.sets).reduce(0, +),
-                                     total: points.map(\.total).reduce(0, +))
+                                     total: points.map(\.total).reduce(0, +),
+                                     isDeload: real.isEmpty)
             }
             .sorted { $0.date < $1.date }
     }
@@ -169,7 +178,8 @@ struct LiftProgress {
                              value: best.top,
                              added: best.added,
                              sets: kinds.count,
-                             total: marks.map(\.amount).reduce(0, +))
+                             total: marks.map(\.amount).reduce(0, +),
+                             isDeload: session.isDeload)
     }
 
     /// One set as its line value, its load, and its share of `total`.

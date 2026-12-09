@@ -41,6 +41,12 @@ extension Workout {
         }
     }
 
+    /// The `[ ] DELOAD` toggle in an exercise's footer.
+    mutating func setDeload(_ isDeload: Bool, forEntry entryID: UUID) {
+        guard let i = entryIndex(entryID) else { return }
+        entries[i].isDeload = isDeload
+    }
+
     mutating func removeEntry(_ entryID: UUID) {
         entries.removeAll { $0.id == entryID }
     }

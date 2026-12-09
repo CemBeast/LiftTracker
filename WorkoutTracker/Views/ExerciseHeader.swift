@@ -24,6 +24,9 @@ struct ExerciseHeader<Trailing: View>: View {
     /// this (jump to the lift's history); everywhere else the header is a
     /// plain button.
     var onLongPress: (() -> Void)? = nil
+    /// Stamps the row `DELOAD`. On the header rather than in a footer so it
+    /// survives collapsing — a folded deload still reads as one.
+    var isDeload = false
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -72,6 +75,10 @@ struct ExerciseHeader<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
 
+                if isDeload {
+                    Text("Deload").bpLabel(BP.Color.textSecondary)
+                }
+
                 if let detail {
                     Text(detail)
                         .font(BP.Font.micro)
@@ -88,9 +95,10 @@ struct ExerciseHeader<Trailing: View>: View {
 
 extension ExerciseHeader where Trailing == EmptyView {
     init(name: String, detail: String? = nil, isExpanded: Bool,
-         toggle: @escaping () -> Void, onLongPress: (() -> Void)? = nil) {
+         toggle: @escaping () -> Void, onLongPress: (() -> Void)? = nil,
+         isDeload: Bool = false) {
         self.init(name: name, detail: detail, isExpanded: isExpanded,
-                  toggle: toggle, onLongPress: onLongPress) {
+                  toggle: toggle, onLongPress: onLongPress, isDeload: isDeload) {
             EmptyView()
         }
     }
