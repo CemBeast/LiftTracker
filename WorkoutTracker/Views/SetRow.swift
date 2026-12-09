@@ -72,12 +72,12 @@ struct SetRow: View {
     private var fields: some View {
         switch set.kind {
         case .weighted:
-            TextField("0", value: weight, format: .number)
+            TextField("0", value: weight.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                 .keyboardType(.decimalPad)
                 .bpField(width: 62)
             unit("lb")
             separator("×")
-            TextField("0", value: reps, format: .number)
+            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
@@ -87,7 +87,7 @@ struct SetRow: View {
                 addedField
                 separator("×")
             }
-            TextField("0", value: reps, format: .number)
+            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
@@ -97,7 +97,7 @@ struct SetRow: View {
                 addedField
                 separator("·")
             }
-            TextField("0", value: seconds, format: .number)
+            TextField("0", value: seconds.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                 .keyboardType(.numberPad)
                 .bpField(width: 62)
             unit("sec")
@@ -112,14 +112,14 @@ struct SetRow: View {
                     // Minutes, not mm:ss: nobody reads a treadmill to the second,
                     // and one number pad beats two. Time comes first because
                     // it's the one every machine has.
-                    TextField("0", value: minutes, format: .number)
+                    TextField("0", value: minutes.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                         .keyboardType(.numberPad)
                         .bpField(width: Self.cardioFieldWidth)
                     unit("min")
 
                     if showsDistance {
                         separator("·")
-                        TextField("0", value: miles, format: .number.precision(.fractionLength(0...2)))
+                        TextField("0", value: miles.zeroAsEmpty, format: .number.precision(.fractionLength(0...2)), prompt: Self.zeroPrompt)
                             .keyboardType(.decimalPad)
                             .bpField(width: Self.cardioFieldWidth)
                         unit("mi")
@@ -139,6 +139,10 @@ struct SetRow: View {
         }
     }
 
+    /// What an empty field shows: a dim `0` the first keystroke replaces,
+    /// instead of a real `0` you'd have to delete before typing.
+    private static let zeroPrompt = Text("0").foregroundStyle(BP.Color.textTertiary)
+
     /// One width for every cardio box (time, distance, each dial), so the
     /// two lines form clean columns whatever the machine: MI sits over %, and
     /// MIN over MPH or LVL. Sized for the widest value, `12.25` miles.
@@ -148,15 +152,15 @@ struct SetRow: View {
     private func dialField(_ dial: CardioDial) -> some View {
         switch dial {
         case .speed:
-            TextField("0", value: dialValue(\.speed), format: .number.precision(.fractionLength(0...1)))
+            TextField("0", value: dialValue(\.speed).zeroAsEmpty, format: .number.precision(.fractionLength(0...1)), prompt: Self.zeroPrompt)
                 .keyboardType(.decimalPad)
                 .bpField(width: Self.cardioFieldWidth)
         case .incline:
-            TextField("0", value: dialValue(\.incline), format: .number.precision(.fractionLength(0...1)))
+            TextField("0", value: dialValue(\.incline).zeroAsEmpty, format: .number.precision(.fractionLength(0...1)), prompt: Self.zeroPrompt)
                 .keyboardType(.decimalPad)
                 .bpField(width: Self.cardioFieldWidth)
         case .level:
-            TextField("0", value: dialValue(\.level), format: .number)
+            TextField("0", value: dialValue(\.level).zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                 .keyboardType(.numberPad)
                 .bpField(width: Self.cardioFieldWidth)
         }
@@ -185,7 +189,7 @@ struct SetRow: View {
                 }
                 .buttonStyle(.plain)
 
-                TextField("0", value: addedMagnitude, format: .number)
+                TextField("0", value: addedMagnitude.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
                     .keyboardType(.decimalPad)
                     .font(BP.Font.readout)
                     .multilineTextAlignment(.trailing)
@@ -326,6 +330,23 @@ struct SetRow: View {
     private var addedMagnitude: Binding<Double> {
         Binding { abs(set.kind.added) } set: { newValue in
             added.wrappedValue = SetKind.signedAdded(newValue, negative: addedIsNegative)
+        }
+    }
+}
+
+private extension Binding where Value: AdditiveArithmetic {
+    /// Presents zero as an empty field.
+    ///
+    /// A `TextField` bound to a plain number formats `0` as the text "0", so a
+    /// fresh set opened with real zeros in every box. Bound to an optional, an
+    /// empty field is `nil` and the prompt shows instead. Zero still means
+    /// "not entered" on disk, as it always has, so nothing about the model
+    /// changes. Clearing a field now writes 0 back instead of being ignored.
+    var zeroAsEmpty: Binding<Value?> {
+        Binding<Value?> {
+            wrappedValue == .zero ? nil : wrappedValue
+        } set: {
+            wrappedValue = $0 ?? .zero
         }
     }
 }

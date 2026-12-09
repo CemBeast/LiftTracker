@@ -129,18 +129,8 @@ struct TotalVolumeView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: BP.Space.md) {
-            Text("No Data Yet")
-                .font(BP.Font.title)
-                .textCase(.uppercase)
-                .foregroundStyle(BP.Color.textSecondary)
-
-            Text("Finish a workout and its lifts show up here.")
-                .font(BP.Font.body)
-                .foregroundStyle(BP.Color.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(BP.Space.xl)
+        BPEmptyState(title: "No Data Yet",
+                     message: "Finish a workout and its lifts show up here.")
     }
 
     // MARK: - Data

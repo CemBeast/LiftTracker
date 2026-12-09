@@ -134,19 +134,8 @@ struct RecentWorkoutsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: BP.Space.md) {
-            Text("No Workouts Yet")
-                .font(BP.Font.title)
-                .textCase(.uppercase)
-                .foregroundStyle(BP.Color.textSecondary)
-                .multilineTextAlignment(.center)
-
-            Text("Finished workouts show up here.")
-                .font(BP.Font.body)
-                .foregroundStyle(BP.Color.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(BP.Space.xl)
+        BPEmptyState(title: "No Workouts Yet",
+                     message: "Finished workouts show up here.")
     }
 }
 

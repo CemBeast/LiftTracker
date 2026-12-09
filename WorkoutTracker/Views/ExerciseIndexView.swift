@@ -69,20 +69,8 @@ struct ExerciseIndexView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: BP.Space.md) {
-            Text("Nothing Logged")
-                .font(BP.Font.title)
-                .textCase(.uppercase)
-                .foregroundStyle(BP.Color.textSecondary)
-                .multilineTextAlignment(.center)
-
-            Text("Exercises show up here once you've logged a set of one.")
-                .font(BP.Font.body)
-                .foregroundStyle(BP.Color.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(BP.Space.xl)
-        .frame(maxWidth: 420)
+        BPEmptyState(title: "Nothing Logged",
+                     message: "Exercises show up here once you've logged a set of one.")
     }
 
     // MARK: - Data
