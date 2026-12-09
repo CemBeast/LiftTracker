@@ -50,11 +50,17 @@ enum MovementCatalog {
     /// The arrays below are authored by body part instead — chest, back, arms —
     /// because that's how you think when you're adding a lift. This sorts them
     /// without disturbing the order within a group.
+    ///
+    /// Also where every weighted lift gains its tempo axis (`addingTempo`), so
+    /// the movements below are written without one. Reach lifts through `all`
+    /// or `movement(id:)`; the individual `static let`s are the authored
+    /// shapes, tempo-less, and only previews and tests touch them directly.
     static let all: [Movement] = {
         let authored = chest + back + traps + shoulders + arms + core + legs
         return MuscleGroup.allCases.flatMap { group in
             authored.filter { $0.primary == group }
         }
+        .map { $0.addingTempo() }
     }()
 
     // MARK: - Chest

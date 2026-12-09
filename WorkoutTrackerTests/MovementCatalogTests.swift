@@ -202,6 +202,69 @@ struct CatalogAdditionTests {
         #expect(MovementCatalog.legPress.variant([.stance: "plie"]).name == "Plié Leg Press")
     }
 
+    // MARK: Tempo
+    //
+    // Read through `movement(id:)`: tempo is attached when `all` is built, so
+    // the authored `static let`s don't carry it.
+
+    private func lift(_ id: String) -> Movement { MovementCatalog.movement(id: id)! }
+
+    @Test func tempoLeavesExistingKeysAlone() {
+        let bench = lift("bench-press")
+        #expect(bench.defaultVariant.id == "bench-press")
+        #expect(bench.variant([.angle: "incline", .equipment: "dumbbell"]).id
+                == "bench-press|angle=incline|equipment=dumbbell")
+    }
+
+    @Test func eachTempoIsItsOwnHistory() {
+        let bench = lift("bench-press")
+        let ids = ["standard", "slow", "paused"].map { bench.variant([.tempo: $0]).id }
+        #expect(ids == ["bench-press", "bench-press|tempo=slow", "bench-press|tempo=paused"])
+    }
+
+    @Test func tempoLeadsTheName() {
+        let bench = lift("bench-press")
+        #expect(bench.variant([.tempo: "paused"]).name == "Paused Bench Press")
+        #expect(bench.variant([.tempo: "slow", .angle: "incline", .equipment: "dumbbell"]).name
+                == "Slow Incline Dumbbell Bench Press")
+    }
+
+    /// The rule itself, over every combination in the catalog: a paced
+    /// variant is always weighted, and every weighted variant can be paced.
+    @Test func tempoIsOfferedOnExactlyTheWeightedVariants() {
+        for movement in MovementCatalog.all {
+            for request in movement.everyCombination {
+                let settled = movement.resolve(request)
+                let variant = movement.variant(settled)
+
+                if let pace = settled[.tempo], pace != "standard" {
+                    #expect(variant.loading == .external, "\(variant.id) is paced but not weighted")
+                }
+
+                guard variant.loading == .external else { continue }
+                for pace in ["slow", "paused"] {
+                    let paced = movement.resolve(settled.merging([.tempo: pace]) { _, new in new })
+                    #expect(paced[.tempo] == pace, "\(variant.id) can't be \(pace)")
+                }
+            }
+        }
+    }
+
+    @Test func bodyweightLiftsArePacedOnlyWithWeight() {
+        let lunge = lift("lunge")
+        #expect(lunge.variant([.tempo: "slow"]).id == "lunge", "a bodyweight lunge has no tempo")
+        #expect(lunge.variant([.equipment: "dumbbell", .tempo: "slow"]).name == "Slow Dumbbell Lunge")
+        #expect(lift("crunch").variant([.equipment: "machine", .tempo: "paused"]).name
+                == "Paused Machine Crunch")
+        // And the reverse: a weighted lift's bodyweight option can't be paced.
+        #expect(lift("squat").variant([.equipment: "bodyweight", .tempo: "paused"]).id
+                == "squat|equipment=bodyweight")
+        #expect(lift("squat").variant([.tempo: "paused"]).name == "Paused Squat")
+
+        #expect(lift("pull-up").axis(.tempo) == nil)
+        #expect(lift("plank").axis(.tempo) == nil)
+    }
+
     @Test func scapularPullUpIsOneFixedLift() {
         let scap = MovementCatalog.scapularPullUp
         #expect(scap.variantCount == 1)

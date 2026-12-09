@@ -65,6 +65,9 @@ enum AxisKind: String, Codable, Hashable, CaseIterable {
     case range
     /// One limb or two.
     case laterality
+    /// How the rep is paced — standard, slow, paused. Never authored on a
+    /// movement: `Movement.addingTempo()` appends it to every weighted lift.
+    case tempo
 }
 
 /// A condition on an option: it's only offered when `axis` currently sits on
@@ -74,8 +77,13 @@ struct Gate: Codable, Hashable {
     let anyOf: Set<String>
 
     init(_ axis: AxisKind, _ anyOf: String...) {
+        self.init(axis, anyOf: Set(anyOf))
+    }
+
+    /// For gates built in code rather than written out in the catalog.
+    init(_ axis: AxisKind, anyOf: Set<String>) {
         self.axis = axis
-        self.anyOf = Set(anyOf)
+        self.anyOf = anyOf
     }
 }
 
@@ -125,6 +133,7 @@ struct Naming: Codable, Hashable {
     static func width(_ text: String)  -> Naming { .prefix(text, rank: NameRank.width) }
     static func side(_ text: String)   -> Naming { .prefix(text, rank: NameRank.laterality) }
     static func range(_ text: String)  -> Naming { .prefix(text, rank: NameRank.range) }
+    static func tempo(_ text: String)  -> Naming { .prefix(text, rank: NameRank.tempo) }
 }
 
 /// Ranks for the prefix slots, so movements can't drift out of agreement about
@@ -134,6 +143,9 @@ struct Naming: Codable, Hashable {
 /// "Single-Arm Dumbbell Row", "Close-Grip Incline Dumbbell Bench Press". These
 /// are display only — changing them can't move a variant key.
 enum NameRank {
+    /// Before everything: "Paused Deficit Deadlift", "Slow Incline Dumbbell
+    /// Bench Press" — the way lifters say it.
+    static let tempo      = -5
     static let range      = 0
     static let laterality = 5
     static let width      = 10
@@ -379,6 +391,57 @@ extension Movement {
     }
 }
 
+// MARK: - Tempo
+
+extension Movement {
+
+    /// The movement with a Standard / Slow / Paused tempo axis on the end, if
+    /// it's a weighted lift.
+    ///
+    /// Generated rather than written onto each movement: "every weighted lift"
+    /// is a rule, and a rule applied in one place can't miss the next lift
+    /// someone adds. A slow bench press is its own variant — its own history,
+    /// records and prefill — so it never drags down the regular one.
+    ///
+    /// Weighted means the *set* takes a weight (`LoadStyle.external`), and
+    /// that's decided per variant, not per movement:
+    ///  * If an option changes the set's shape, that axis decides. Slow and
+    ///    Paused are gated to its weighted options — a dumbbell lunge or a
+    ///    machine crunch can be paced, a bodyweight lunge or a bodyweight
+    ///    squat can't.
+    ///  * Otherwise the movement decides: a weighted one gets all three,
+    ///    and pull-ups, planks and cardio get nothing.
+    ///
+    /// Safe for history: Standard is the default and defaults stay out of the
+    /// variant key, so everything logged before this keeps its key. The axis
+    /// goes last so its gate can look at any axis above it.
+    func addingTempo() -> Movement {
+        guard axis(.tempo) == nil, loading != .cardio else { return self }
+
+        // `tempoIsOfferedOnExactlyTheWeightedVariants` checks that no
+        // movement ever needs more than this one axis to decide.
+        let gates: [Gate]
+        if let deciding = axes.first(where: { axis in axis.choices.contains { $0.loading != nil } }) {
+            let weighted = deciding.choices.filter { ($0.loading ?? loading) == .external }
+            guard !weighted.isEmpty else { return self }
+            gates = weighted.count == deciding.choices.count
+                ? []
+                : [Gate(deciding.kind, anyOf: Set(weighted.map(\.id)))]
+        } else {
+            guard loading == .external else { return self }
+            gates = []
+        }
+
+        var paced = self
+        paced.axes.append(Axis(.tempo, [
+            Choice("standard", "Standard"),
+            Choice("slow",     "Slow",   naming: .tempo("Slow"),   gates: gates),
+            Choice("paused",   "Paused", naming: .tempo("Paused"), gates: gates),
+        ]))
+        return paced
+    }
+}
+
 // MARK: - Variant
 
 /// A movement with every axis settled — the thing you log, and the thing
@@ -455,6 +518,7 @@ extension AxisKind {
         case .stance:     "Stance"
         case .range:      "Range"
         case .laterality: "Limbs"
+        case .tempo:      "Tempo"
         }
     }
 }
