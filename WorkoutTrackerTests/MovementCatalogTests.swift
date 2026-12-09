@@ -265,6 +265,53 @@ struct CatalogAdditionTests {
         #expect(lift("plank").axis(.tempo) == nil)
     }
 
+    // MARK: Reps or timed
+
+    @Test func everyCoreLiftCanBeTimedExceptTheTimedOnes() {
+        for movement in MovementCatalog.all where movement.primary == .core {
+            let hasMeasure = movement.axis(.measure) != nil
+            #expect(hasMeasure == (movement.loading != .timed),
+                    "\(movement.id): measure axis \(hasMeasure ? "on" : "missing")")
+        }
+        #expect(lift("plank").axis(.measure) == nil)
+        #expect(lift("bench-press").axis(.measure) == nil, "only core lifts")
+    }
+
+    @Test func timingLeavesExistingCoreKeysAlone() {
+        #expect(lift("crunch").defaultVariant.id == "crunch")
+        #expect(lift("crunch").variant([.angle: "decline"]).id == "crunch|angle=decline")
+        #expect(lift("crunch").defaultVariant.loading == .bodyweight)
+    }
+
+    @Test func timedIsItsOwnLiftAndReadsFirst() {
+        let twist = lift("russian-twist").variant([.measure: "timed"])
+        #expect(twist.id == "russian-twist|measure=timed")
+        #expect(twist.name == "Timed Russian Twist")
+        #expect(twist.loading == .timed)
+
+        #expect(lift("crunch").variant([.measure: "timed", .angle: "decline"]).name
+                == "Timed Decline Crunch")
+    }
+
+    /// A weighted core lift keeps its weight when timed — the belt field.
+    @Test func timedWeightedCoreKeepsItsLoad() {
+        let crunch = lift("cable-crunch").variant([.measure: "timed"])
+        #expect(crunch.name == "Timed Cable Crunch")
+        #expect(crunch.loading == .timed)
+        #expect(crunch.loading.takesAddedWeight)
+    }
+
+    /// The case that needs both axes: a machine crunch can be paced, a timed
+    /// one can't, whatever the equipment.
+    @Test func aTimedSetCannotBePaced() {
+        let crunch = lift("crunch")
+        #expect(crunch.variant([.equipment: "machine", .tempo: "slow"]).name == "Slow Machine Crunch")
+        #expect(crunch.variant([.equipment: "machine", .measure: "timed", .tempo: "slow"]).id
+                == "crunch|equipment=machine|measure=timed")
+        #expect(lift("cable-crunch").variant([.measure: "timed", .tempo: "paused"]).id
+                == "cable-crunch|measure=timed")
+    }
+
     @Test func scapularPullUpIsOneFixedLift() {
         let scap = MovementCatalog.scapularPullUp
         #expect(scap.variantCount == 1)

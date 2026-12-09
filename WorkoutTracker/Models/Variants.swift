@@ -68,6 +68,10 @@ enum AxisKind: String, Codable, Hashable, CaseIterable {
     /// How the rep is paced — standard, slow, paused. Never authored on a
     /// movement: `Movement.addingTempo()` appends it to every weighted lift.
     case tempo
+    /// Whether sets are counted in reps or timed — a timed Russian twist is
+    /// 45 seconds of them, not a count. Never authored either:
+    /// `Movement.addingTiming()` appends it to every core lift.
+    case measure
 }
 
 /// A condition on an option: it's only offered when `axis` currently sits on
@@ -134,6 +138,7 @@ struct Naming: Codable, Hashable {
     static func side(_ text: String)   -> Naming { .prefix(text, rank: NameRank.laterality) }
     static func range(_ text: String)  -> Naming { .prefix(text, rank: NameRank.range) }
     static func tempo(_ text: String)  -> Naming { .prefix(text, rank: NameRank.tempo) }
+    static func measure(_ text: String) -> Naming { .prefix(text, rank: NameRank.measure) }
 }
 
 /// Ranks for the prefix slots, so movements can't drift out of agreement about
@@ -143,7 +148,9 @@ struct Naming: Codable, Hashable {
 /// "Single-Arm Dumbbell Row", "Close-Grip Incline Dumbbell Bench Press". These
 /// are display only — changing them can't move a variant key.
 enum NameRank {
-    /// Before everything: "Paused Deficit Deadlift", "Slow Incline Dumbbell
+    /// "Timed Decline Crunch". Never meets `tempo` — a timed set can't be paced.
+    static let measure    = -10
+    /// Before everything else: "Paused Deficit Deadlift", "Slow Incline Dumbbell
     /// Bench Press" — the way lifters say it.
     static let tempo      = -5
     static let range      = 0
@@ -391,6 +398,36 @@ extension Movement {
     }
 }
 
+// MARK: - Reps or timed
+
+extension Movement {
+
+    /// The movement with a Reps / Timed axis on the end, if it's a core lift
+    /// counted in reps.
+    ///
+    /// A lot of core work is done for time — 45 seconds of Russian twists —
+    /// so every core lift gets the option, generated like tempo so the next
+    /// core lift added gets it too. "Timed" switches the set to seconds,
+    /// keeping its weight field: a timed cable crunch logs `45 lb · 30 sec`.
+    /// It's its own variant, so time never lands in a rep history.
+    ///
+    /// Already-timed lifts (plank) are left alone, and so is history: Reps is
+    /// the default and stays out of the key.
+    ///
+    /// Must run before `addingTempo`, which needs to see that a timed set
+    /// can't be paced.
+    func addingTiming() -> Movement {
+        guard primary == .core, loading != .timed, axis(.measure) == nil else { return self }
+
+        var timed = self
+        timed.axes.append(Axis(.measure, [
+            Choice("reps",  "Reps"),
+            Choice("timed", "Timed", naming: .measure("Timed"), loading: .timed),
+        ]))
+        return timed
+    }
+}
+
 // MARK: - Tempo
 
 extension Movement {
@@ -404,32 +441,50 @@ extension Movement {
     /// records and prefill — so it never drags down the regular one.
     ///
     /// Weighted means the *set* takes a weight (`LoadStyle.external`), and
-    /// that's decided per variant, not per movement:
-    ///  * If an option changes the set's shape, that axis decides. Slow and
-    ///    Paused are gated to its weighted options — a dumbbell lunge or a
-    ///    machine crunch can be paced, a bodyweight lunge or a bodyweight
-    ///    squat can't.
-    ///  * Otherwise the movement decides: a weighted one gets all three,
-    ///    and pull-ups, planks and cardio get nothing.
+    /// that's decided per variant, not per movement. Any axis with an option
+    /// that changes the set's shape has a say, so every combination of those
+    /// axes is tried and Slow/Paused are gated to the ones that come out
+    /// weighted:
+    ///  * Lunge: only its weighted equipment can be paced, never bodyweight.
+    ///  * Squat, the other way round: anything but the bodyweight option.
+    ///  * Crunch: the machine *and* counted in reps — a timed machine crunch
+    ///    is a timed set, so it can't be paced.
+    ///  * No such axis: the movement decides. Bench press gets all three;
+    ///    pull-ups, planks and cardio get nothing.
     ///
     /// Safe for history: Standard is the default and defaults stay out of the
     /// variant key, so everything logged before this keeps its key. The axis
-    /// goes last so its gate can look at any axis above it.
+    /// goes last so its gates can look at any axis above it.
     func addingTempo() -> Movement {
         guard axis(.tempo) == nil, loading != .cardio else { return self }
 
-        // `tempoIsOfferedOnExactlyTheWeightedVariants` checks that no
-        // movement ever needs more than this one axis to decide.
-        let gates: [Gate]
-        if let deciding = axes.first(where: { axis in axis.choices.contains { $0.loading != nil } }) {
-            let weighted = deciding.choices.filter { ($0.loading ?? loading) == .external }
-            guard !weighted.isEmpty else { return self }
-            gates = weighted.count == deciding.choices.count
-                ? []
-                : [Gate(deciding.kind, anyOf: Set(weighted.map(\.id)))]
-        } else {
-            guard loading == .external else { return self }
-            gates = []
+        // Declaration order, because that's how `variant` settles loading:
+        // the last option to override it wins.
+        let deciding = axes.filter { axis in axis.choices.contains { $0.loading != nil } }
+        let combinations: [[Choice]] = deciding.reduce([[]]) { partials, axis in
+            partials.flatMap { partial in axis.choices.map { partial + [$0] } }
+        }
+        let weighted = combinations.filter { ($0.compactMap(\.loading).last ?? loading) == .external }
+        guard !weighted.isEmpty else { return self }
+
+        // One gate per axis that's narrowed. Gates all have to hold, so they
+        // can only describe "this axis is one of these, AND that axis is one
+        // of those" — fine for every lift so far, and checked here so a lift
+        // that ever needed an OR fails loudly instead of offering a slow
+        // bodyweight anything. `tempoIsOfferedOnExactlyTheWeightedVariants`
+        // backs it up over the whole catalog.
+        var gates: [Gate] = []
+        var describable = 1
+        for (index, axis) in deciding.enumerated() {
+            let ids = Set(weighted.map { $0[index].id })
+            describable *= ids.count
+            if ids.count < axis.choices.count {
+                gates.append(Gate(axis.kind, anyOf: ids))
+            }
+        }
+        guard describable == weighted.count else {
+            assertionFailure("\(id): its weighted variants can't be described with gates")
+            return self
         }
 
         var paced = self
@@ -519,6 +574,7 @@ extension AxisKind {
         case .range:      "Range"
         case .laterality: "Limbs"
         case .tempo:      "Tempo"
+        case .measure:    "Measure"
         }
     }
 }
