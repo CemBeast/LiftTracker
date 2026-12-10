@@ -37,12 +37,20 @@ struct SetRow: View {
     /// `CardioCatalog.dials(for:)`. Empty for lifts and dial-less machines.
     var dials: [CardioDial] = []
 
+    /// What this set should aim for, from a template's suggested targets.
+    /// Shown as each empty field's dim prompt instead of `0` — a prompt, not
+    /// a value: nothing is logged until you type, so a row you skip stays
+    /// blank and is dropped at Finish.
+    var target: SetKind? = nil
+
     let update: (SetKind) -> Void
     let delete: () -> Void
 
     /// Which way the belt-weight toggle points while the field reads zero —
     /// the only state `addedIsNegative` can't derive. See `addedField`.
-    @State private var zeroIsNegative = false
+    /// `nil` until tapped, so an empty field follows the target's sign: an
+    /// assisted pull-up target reads `−55`, not `+55`.
+    @State private var zeroIsNegative: Bool?
 
     var body: some View {
         HStack(spacing: BP.Space.sm) {
@@ -52,6 +60,8 @@ struct SetRow: View {
                 .frame(width: 22, alignment: .leading)
 
             fields
+
+            if target != nil { fillButton }
 
             Spacer(minLength: 0)
 
@@ -68,16 +78,49 @@ struct SetRow: View {
         }
     }
 
+    /// `→` beside the reps: copies the whole target into the row, so a set
+    /// done as suggested is one tap instead of two fields of typing.
+    ///
+    /// Only on an untouched row: once you've typed anything, the row is
+    /// yours, and a tap that overwrote it would throw your numbers away.
+    /// Drawn on every row that has a target (every row of a template lift or
+    /// none) and faded where it doesn't apply, so the reps column still lines
+    /// up down the panel.
+    private var fillButton: some View {
+        let fill = targetFill
+        return Button {
+            if let fill { update(fill) }
+        } label: {
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(BP.Color.accent)
+                .frame(width: 28, height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .opacity(fill == nil ? 0 : 1)
+        .disabled(fill == nil)
+        .accessibilityLabel("Use suggested target")
+    }
+
+    /// What the arrow writes: the target, minus any belt weight while the WT
+    /// column is shut — you closed it, so filling it back in (and popping
+    /// the column open again) would undo that. Nil unless the row is blank.
+    private var targetFill: SetKind? {
+        guard let target, set.kind.isBlank else { return nil }
+        return showsAdded ? target : target.settingAdded(0)
+    }
+
     @ViewBuilder
     private var fields: some View {
         switch set.kind {
         case .weighted:
-            TextField("0", value: weight.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
+            TextField("0", value: weight.zeroAsEmpty, format: .number, prompt: prompt(targetWeight))
                 .keyboardType(.decimalPad)
                 .bpField(width: 62)
             unit("lb")
             separator("×")
-            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
+            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: prompt(target?.count))
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
@@ -87,7 +130,7 @@ struct SetRow: View {
                 addedField
                 separator("×")
             }
-            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
+            TextField("0", value: reps.zeroAsEmpty, format: .number, prompt: prompt(target?.count))
                 .keyboardType(.numberPad)
                 .bpField(width: 40)
             unit("reps")
@@ -97,7 +140,7 @@ struct SetRow: View {
                 addedField
                 separator("·")
             }
-            TextField("0", value: seconds.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
+            TextField("0", value: seconds.zeroAsEmpty, format: .number, prompt: prompt(target?.count))
                 .keyboardType(.numberPad)
                 .bpField(width: 62)
             unit("sec")
@@ -142,6 +185,23 @@ struct SetRow: View {
     /// What an empty field shows: a dim `0` the first keystroke replaces,
     /// instead of a real `0` you'd have to delete before typing.
     private static let zeroPrompt = Text("0").foregroundStyle(BP.Color.textTertiary)
+
+    /// An empty field's prompt: the target's number when there is one, in the
+    /// same dim ink as the `0` it replaces. Same ink on purpose — it reads as
+    /// "not typed yet" either way, and typing over it works the same.
+    private func prompt<V: BinaryFloatingPoint>(_ value: V?) -> Text {
+        guard let value, value > 0 else { return Self.zeroPrompt }
+        return Text(Double(value).formatted(.number.precision(.fractionLength(0...1))))
+            .foregroundStyle(BP.Color.textTertiary)
+    }
+
+    private func prompt(_ value: Int?) -> Text {
+        prompt(value.map(Double.init))
+    }
+
+    private var targetWeight: Double? {
+        if case .weighted(let weight, _)? = target { weight } else { nil }
+    }
 
     /// One width for every cardio box (time, distance, each dial), so the
     /// two lines form clean columns whatever the machine: MI sits over %, and
@@ -189,7 +249,8 @@ struct SetRow: View {
                 }
                 .buttonStyle(.plain)
 
-                TextField("0", value: addedMagnitude.zeroAsEmpty, format: .number, prompt: Self.zeroPrompt)
+                TextField("0", value: addedMagnitude.zeroAsEmpty, format: .number,
+                          prompt: prompt(target.map { abs($0.added) }))
                     .keyboardType(.decimalPad)
                     .font(BP.Font.readout)
                     .multilineTextAlignment(.trailing)
@@ -212,12 +273,13 @@ struct SetRow: View {
     // parses as the setter keyword, not this row's set.
     private var addedIsNegative: Bool {
         let added = self.set.kind.added
-        return added == 0 ? zeroIsNegative : added < 0
+        return added == 0 ? (zeroIsNegative ?? ((target?.added ?? 0) < 0)) : added < 0
     }
 
     private func toggleAddedSign() {
-        zeroIsNegative = !addedIsNegative
-        added.wrappedValue = SetKind.signedAdded(set.kind.added, negative: zeroIsNegative)
+        let negative = !addedIsNegative
+        zeroIsNegative = negative
+        added.wrappedValue = SetKind.signedAdded(set.kind.added, negative: negative)
     }
 
     /// Note: this is a modifier rather than a `field(value:)` helper because

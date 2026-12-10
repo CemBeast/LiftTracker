@@ -497,7 +497,7 @@ import Observation
     func startWorkout(template: WorkoutTemplate) {
         guard activeWorkout == nil else { return }
         let split = splits.first { $0.id == template.split.id } ?? template.split
-        activeWorkout = template.startingWorkout(history: workouts, split: split)
+        activeWorkout = template.startingWorkout(split: split)
         saveActive()
     }
 
@@ -507,12 +507,13 @@ import Observation
         saveActive()
     }
 
-    /// Commits the active workout to history. Exercises that were added but
-    /// never logged are dropped, and a workout with nothing in it is discarded.
+    /// Commits the active workout to history. Blank rows and exercises that
+    /// were added but never logged are dropped, and a workout with nothing in
+    /// it is discarded.
     func finishWorkout() {
         guard var workout = activeWorkout else { return }
 
-        workout.dropEmptyEntries()
+        workout.dropUnlogged()
         if !workout.entries.isEmpty {
             workouts.append(workout)
             saveHistory()
@@ -557,7 +558,7 @@ import Observation
     /// workout stays an explicit action on the Recent list.
     func saveEdits(to workout: Workout) {
         var workout = workout
-        workout.dropEmptyEntries()
+        workout.dropUnlogged()
         guard !workout.entries.isEmpty,
               let i = workouts.firstIndex(where: { $0.id == workout.id })
         else { return }

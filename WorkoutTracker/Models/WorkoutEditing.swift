@@ -82,15 +82,24 @@ extension Workout {
         entries[i].sets.removeAll { $0.id == setID }
     }
 
-    /// Exercises that were added but never logged. Dropped whenever a workout
-    /// is committed to history — finishing a session or saving an edit.
-    mutating func dropEmptyEntries() {
+    /// Clears out what was never logged: blank rows (every number still zero),
+    /// then exercises left with no rows. Run whenever a workout is committed
+    /// to history — finishing a session or saving an edit.
+    ///
+    /// Blank rows go first so a template lift you never filled in ends up
+    /// with no rows and is dropped too — it was skipped, not done at 0×0.
+    mutating func dropUnlogged() {
+        for i in entries.indices {
+            entries[i].sets.removeAll { $0.kind.isBlank }
+        }
         entries.removeAll { $0.sets.isEmpty }
     }
 
     /// Whether there's anything worth committing — gates Finish and Save.
+    /// Blank rows don't count, or a fresh template session could be
+    /// "finished" into nothing.
     var hasLoggedSets: Bool {
-        entries.contains { !$0.sets.isEmpty }
+        entries.contains(where: \.hasLoggedSets)
     }
 
     private func entryIndex(_ entryID: UUID) -> Int? {

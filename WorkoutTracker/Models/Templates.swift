@@ -9,7 +9,7 @@ import Foundation
 //
 // A template is a split day with its lifts written down: "Legs A" is 4 sets of
 // squats, 3 of leg extensions, 4 of calf raises. Starting one opens a session
-// with those exercises and set rows already in place, filled from last time.
+// with those exercises and set rows already in place.
 //
 // The point of templates is comparison — Legs A this week against Legs A three
 // weeks ago — so two rules hold everything up:
@@ -23,6 +23,9 @@ import Foundation
 //     it an ordinary day of the split. That's computed from what was logged
 //     (`Workout.followsTemplate`), never stored, so deleting a stray exercise
 //     puts the session back on the template.
+//
+// Starting one opens blank rows with suggested targets as their prompts —
+// see `Targets.swift`.
 
 /// A rep target on a template exercise — or seconds, for a timed lift.
 /// `low == high` is a fixed target ("5"); otherwise a range ("6–8").
@@ -113,15 +116,22 @@ extension Workout {
     /// Whether this session did exactly its template's exercises — the test
     /// for being comparable with the template's other sessions.
     ///
-    /// An exercise counts as done if it has any set rows, which is the same
-    /// line Finish draws (`dropEmptyEntries`): an exercise you added and never
-    /// logged is dropped, so it can't knock a session off its template, and a
-    /// template exercise you cleared out counts as skipped. Set counts and
-    /// order don't matter.
+    /// Read the same way live and after Finish, because Finish
+    /// (`dropUnlogged`) throws away blank rows and then any exercise left
+    /// with no rows:
+    ///  - A template lift counts as long as it still has rows. Blank ones are
+    ///    "not done yet", so a fresh session reads ON TEMPLATE. Leave them
+    ///    blank through Finish and the lift is dropped, i.e. skipped.
+    ///  - Any other lift only counts once a set is actually logged — an
+    ///    extra you added and never filled in is dropped at Finish, so it
+    ///    can't knock the session off.
+    /// Set counts and order don't matter.
     var followsTemplate: Bool {
         guard let template else { return false }
-        let done = entries.filter { !$0.sets.isEmpty }.map(\.exercise.id)
-        return done.sorted() == template.exerciseIDs.sorted()
+        let planned = Set(template.exerciseIDs)
+        let present = Set(entries.filter { !$0.sets.isEmpty }.map(\.exercise.id))
+        let logged = Set(entries.filter(\.hasLoggedSets).map(\.exercise.id))
+        return planned.isSubset(of: present) && logged.isSubset(of: planned)
     }
 }
 
@@ -130,33 +140,25 @@ extension Workout {
 extension WorkoutTemplate {
 
     /// A fresh session of this template: every exercise in order, each with
-    /// its set count of rows already filled in from last time.
+    /// its set count of blank rows.
+    ///
+    /// Blank, not copied from last time: a copied row looks logged, so one you
+    /// never touched used to be saved as a set you did. The numbers to aim for
+    /// come from `TemplateExercise.suggestedSets` and show as each row's dim
+    /// prompt instead; a row left blank is dropped at Finish.
     ///
     /// `split` is passed in rather than read off the template so the session
     /// gets the split as it is *now* — what the picker filters by.
-    func startingWorkout(history: some Collection<Workout>, split: Split,
-                         now: Date = .now) -> Workout {
+    func startingWorkout(split: Split, now: Date = .now) -> Workout {
         Workout(date: now,
                 entries: exercises.map { item in
                     ExerciseEntry(exercise: item.exercise,
-                                  sets: Self.openingSets(for: item.exercise, count: item.sets,
-                                                         history: history))
+                                  sets: (0..<item.sets).map { _ in
+                                      WorkoutSet(kind: .blank(item.exercise.loading))
+                                  })
                 },
                 split: split,
                 template: stamp)
-    }
-
-    /// `count` rows, set by set from the last real (non-deload) session of
-    /// the lift: row 2 copies last time's set 2, and rows past what you did
-    /// then repeat its last set. A lift you've never done gets blank rows.
-    static func openingSets(for variant: Variant, count: Int,
-                            history: some Collection<Workout>) -> [WorkoutSet] {
-        let last = history.lastPerformance(of: variant) ?? []
-        return (0..<count).map { index in
-            WorkoutSet(kind: last.isEmpty
-                       ? .blank(variant.loading)
-                       : last[min(index, last.count - 1)].kind)
-        }
     }
 }
 
@@ -191,4 +193,21 @@ extension SetKind {
         case .cardio:     .cardio(seconds: 0)
         }
     }
+
+    /// Nothing typed: every number zero. A row like this was never logged —
+    /// Finish drops it, and it doesn't count as doing the lift.
+    var isBlank: Bool {
+        switch self {
+        case .weighted(let weight, let reps):  weight == 0 && reps == 0
+        case .bodyweight(let reps, let added): reps == 0 && added == 0
+        case .timed(let seconds, let added):   seconds == 0 && added == 0
+        case .cardio(let seconds, let meters, let dials):
+            seconds == 0 && meters == 0 && dials == .none
+        }
+    }
+}
+
+extension ExerciseEntry {
+    /// At least one set with something typed into it.
+    var hasLoggedSets: Bool { sets.contains { !$0.kind.isBlank } }
 }

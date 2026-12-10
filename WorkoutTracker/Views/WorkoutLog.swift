@@ -21,6 +21,10 @@ struct WorkoutLog: View {
     /// On for the live session only: from a past workout's edit mode it
     /// would push away from an unsaved draft.
     var holdOpensHistory = false
+    /// Whether a template session's empty rows show suggested targets as
+    /// their prompts. Live session only: in a past workout's edit mode the
+    /// "last time" they'd build on could be that very workout.
+    var suggestsTargets = false
 
     @Environment(WorkoutViewModel.self) private var vm
     /// Re-tapping the Workout tab — see `EnvironmentValues.tabReselects`.
@@ -38,6 +42,12 @@ struct WorkoutLog: View {
     /// exercise: tap it once on dips and every set in that panel gets the
     /// field, which is what keeps the reps in a single column.
     @State private var showingWeight: Set<UUID> = []
+
+    /// Entries whose belt-weight column you shut while their *target* still
+    /// carried a load. A target with `+30` opens the column on its own (or
+    /// the prompt would read "8 reps" for a +30 × 8 set); this is what lets
+    /// `[−WT]` close it anyway.
+    @State private var hidingTargetWeight: Set<UUID> = []
 
     /// The entry whose variant is being swapped, if any.
     @State private var changingVariant: ExerciseEntry?
@@ -227,11 +237,14 @@ struct WorkoutLog: View {
                 BPRule(faint: true)
 
                 let showsWeight = showsWeightColumn(for: entry)
+                let targets = targets(for: entry)
 
                 ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in
                     SetRow(number: index + 1, set: set, showsAdded: showsWeight,
                            showsDistance: CardioCatalog.tracksDistance.contains(entry.exercise.movementID),
                            dials: CardioCatalog.dials(for: entry.exercise),
+                           // Rows past the template's count aim like its last.
+                           target: targets.map { $0[min(index, $0.count - 1)] },
                            update: { kind in
                                edit { $0.updateSet(set.id, inEntry: entry.id, to: kind) }
                            },
@@ -299,7 +312,10 @@ struct WorkoutLog: View {
     /// carries a load — so an entry prefilled from last time's +45 comes back
     /// already showing the field rather than hiding the number it just copied.
     private func showsWeightColumn(for entry: ExerciseEntry) -> Bool {
-        showingWeight.contains(entry.id) || entry.sets.contains { $0.kind.added != 0 }
+        showingWeight.contains(entry.id)
+            || entry.sets.contains { $0.kind.added != 0 }
+            || (!hidingTargetWeight.contains(entry.id)
+                && (targets(for: entry) ?? []).contains { $0.added != 0 })
     }
 
     /// `[+WT]` / `[−WT]`. Closing clears the belt weight off every set in the
@@ -314,9 +330,11 @@ struct WorkoutLog: View {
         withAnimation(.snappy(duration: 0.2)) {
             if isOpen {
                 showingWeight.remove(entry.id)
+                hidingTargetWeight.insert(entry.id)
                 edit { $0.clearAddedWeight(inEntry: entry.id) }
             } else {
                 showingWeight.insert(entry.id)
+                hidingTargetWeight.remove(entry.id)
             }
         }
     }
@@ -346,6 +364,21 @@ struct WorkoutLog: View {
             kind = .blank(entry.exercise.loading)
         }
         edit { $0.addSet(kind, toEntry: entry.id) }
+    }
+
+    /// What each row of a template lift should aim for — see `Targets.swift`.
+    ///
+    /// Looked up on the template itself (the stamp only carries ids, not
+    /// ranges), so a deleted template simply stops suggesting. None on a
+    /// deload: the point of the day is to come in under your numbers, and
+    /// prompting last week's weight plus 5 says the opposite.
+    private func targets(for entry: ExerciseEntry) -> [SetKind]? {
+        guard suggestsTargets, !entry.isDeload,
+              let stamp = workout.template,
+              let line = vm.templates.first(where: { $0.id == stamp.id })?
+                  .exercises.first(where: { $0.exercise.id == entry.exercise.id })
+        else { return nil }
+        return line.suggestedSets(templateID: stamp.id, history: vm.workouts)
     }
 
     /// "Last: 135 lb × 8 · 135 lb × 8" under the exercise name — measured

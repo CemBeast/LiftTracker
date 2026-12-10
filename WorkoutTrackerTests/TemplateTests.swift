@@ -9,7 +9,7 @@ import Testing
 
 /// Templates. What matters: a session follows its template exactly when it
 /// did the template's lifts (order and set counts free), starting one fills
-/// rows from the last real session, and old files load.
+/// rows blank, Finish drops what was never logged, and old files load.
 struct TemplateTests {
 
     private let calendar: Calendar = {
@@ -142,7 +142,7 @@ struct TemplateTests {
             TemplateExercise(exercise: squat, sets: 4, target: nil),
             TemplateExercise(exercise: calves, sets: 2, target: nil),
         ])
-        let started = legs.startingWorkout(history: [Workout](), split: .legs, now: day(9))
+        let started = legs.startingWorkout(split: .legs, now: day(9))
 
         #expect(started.entries.map(\.exercise.id) == [squat.id, calves.id])
         #expect(started.entries.map(\.sets.count) == [4, 2])
@@ -151,29 +151,56 @@ struct TemplateTests {
         #expect(started.followsTemplate, "a fresh session follows its template")
     }
 
-    @Test func rowsCopyLastTimeSetBySetAndRepeatItsLast() {
-        let last = Workout(date: day(1), entries: [ExerciseEntry(exercise: squat, sets: [
-            WorkoutSet(kind: .weighted(weight: 225, reps: 5)),
-            WorkoutSet(kind: .weighted(weight: 205, reps: 8)),
-        ])], split: .legs)
-
-        let rows = WorkoutTemplate.openingSets(for: squat, count: 3, history: [last]).map(\.kind)
-        #expect(rows == [.weighted(weight: 225, reps: 5),
-                         .weighted(weight: 205, reps: 8),
-                         .weighted(weight: 205, reps: 8)])
+    @Test func rowsStartBlank() {
+        // Prefilled rows looked logged, so untouched ones were saved as done.
+        // Targets are now prompts, not values.
+        let legs = WorkoutTemplate(name: "Legs A", split: .legs, exercises: [
+            TemplateExercise(exercise: squat, sets: 2, target: nil),
+            TemplateExercise(exercise: lift("plank"), sets: 1, target: nil),
+        ])
+        let started = legs.startingWorkout(split: .legs, now: day(9))
+        #expect(started.entries.map { $0.sets.map(\.kind) } == [
+            [.weighted(weight: 0, reps: 0), .weighted(weight: 0, reps: 0)],
+            [.timed(seconds: 0)],
+        ])
+        #expect(!started.hasLoggedSets, "nothing to finish yet")
     }
 
-    @Test func rowsSkipADeloadForTheRealSessionBefore() {
-        let real = Workout(date: day(1), entries: [entry(squat, kind: .weighted(weight: 225, reps: 5))], split: .legs)
-        let light = Workout(date: day(8), entries: [entry(squat, deload: true, kind: .weighted(weight: 135, reps: 5))],
-                            split: .legs)
-        let rows = WorkoutTemplate.openingSets(for: squat, count: 1, history: [real, light])
-        #expect(rows.first?.kind == .weighted(weight: 225, reps: 5))
+    // MARK: - Blank rows
+
+    @Test func blankMeansEveryNumberZero() {
+        #expect(SetKind.weighted(weight: 0, reps: 0).isBlank)
+        #expect(!SetKind.weighted(weight: 0, reps: 8).isBlank)
+        #expect(!SetKind.weighted(weight: 135, reps: 0).isBlank)
+        #expect(!SetKind.bodyweight(reps: 0, added: -40).isBlank)
+        #expect(!SetKind.cardio(seconds: 0, meters: 1600).isBlank)
+        #expect(SetKind.cardio(seconds: 0).isBlank)
     }
 
-    @Test func aLiftNeverDoneStartsBlank() {
-        let rows = WorkoutTemplate.openingSets(for: lift("plank"), count: 2, history: [Workout]())
-        #expect(rows.map(\.kind) == [.timed(seconds: 0), .timed(seconds: 0)])
+    @Test func finishingDropsBlankRowsThenEmptiedLifts() {
+        var workout = Workout(date: day(1), entries: [
+            ExerciseEntry(exercise: squat, sets: [WorkoutSet(kind: .weighted(weight: 225, reps: 5)),
+                                                  WorkoutSet(kind: .weighted(weight: 0, reps: 0))]),
+            ExerciseEntry(exercise: calves, sets: [WorkoutSet(kind: .weighted(weight: 0, reps: 0))]),
+        ], split: .legs)
+        workout.dropUnlogged()
+        #expect(workout.entries.map(\.exercise.id) == [squat.id])
+        #expect(workout.entries[0].sets.count == 1)
+    }
+
+    @Test func blankTemplateRowsAreNotDoneYetButStillOnTemplate() {
+        let legs = template([squat, calves])
+        var live = session(of: legs, [entry(squat), entry(calves, kind: .weighted(weight: 0, reps: 0))])
+        #expect(live.followsTemplate, "a lift you haven't reached yet doesn't knock you off")
+        live.dropUnlogged()
+        #expect(live.followsTemplate == false, "left blank through Finish, it was skipped")
+    }
+
+    @Test func aBlankExtraLiftDoesntCount() {
+        let legs = template([squat, calves])
+        let blankExtra = session(of: legs, [entry(squat), entry(calves),
+                                            entry(extensionMachine, kind: .weighted(weight: 0, reps: 0))])
+        #expect(blankExtra.followsTemplate)
     }
 
     // MARK: - Save as template
@@ -218,6 +245,15 @@ struct TemplateStoreTests {
                        exercises: [TemplateExercise(exercise: squat, sets: 3, target: TargetRange(low: 5, high: 8))])
     }
 
+    /// Rows start blank and a blank session finishes into nothing, so give
+    /// the first row real numbers.
+    private func logFirstSet(_ vm: WorkoutViewModel) {
+        vm.editActive { workout in
+            let entry = workout.entries[0]
+            workout.updateSet(entry.sets[0].id, inEntry: entry.id, to: .weighted(weight: 225, reps: 5))
+        }
+    }
+
     @Test func survivesARelaunch() throws {
         let vm = freshViewModel()
         let made = try #require(make(vm))
@@ -242,19 +278,17 @@ struct TemplateStoreTests {
         #expect(active.entries.first?.sets.count == 3)
         #expect(active.followsTemplate)
 
+        logFirstSet(vm)
         vm.finishWorkout()
         #expect(vm.workouts.first?.template == legs.stamp)
+        #expect(vm.workouts.first?.entries.first?.sets.count == 1, "the two blank rows were dropped")
     }
 
     @Test func renamingReachesHistory() throws {
         let vm = freshViewModel()
         let legs = try #require(make(vm))
         vm.startWorkout(template: legs)
-        // Blank rows would make an empty finish; give the set something.
-        vm.editActive { workout in
-            let entry = workout.entries[0]
-            workout.updateSet(entry.sets[0].id, inEntry: entry.id, to: .weighted(weight: 225, reps: 5))
-        }
+        logFirstSet(vm)
         vm.finishWorkout()
 
         vm.renameTemplate(legs.id, to: "Legs Heavy")
@@ -274,6 +308,7 @@ struct TemplateStoreTests {
         let vm = freshViewModel()
         let legs = try #require(make(vm))
         vm.startWorkout(template: legs)
+        logFirstSet(vm)
         vm.finishWorkout()
         vm.deleteTemplate(legs.id)
         #expect(vm.templates.isEmpty)

@@ -27,7 +27,8 @@ struct ActiveWorkoutView: View {
         NavigationStack {
             Group {
                 if let workout = vm.activeWorkout {
-                    WorkoutLog(workout: workout, edit: { vm.editActive($0) }, holdOpensHistory: true)
+                    WorkoutLog(workout: workout, edit: { vm.editActive($0) },
+                               holdOpensHistory: true, suggestsTargets: true)
                         .safeAreaInset(edge: .top, spacing: 0) { header(for: workout) }
                         .safeAreaInset(edge: .bottom, spacing: 0) {
                             if !keyboardVisible { actions(for: workout) }
