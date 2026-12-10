@@ -20,6 +20,7 @@ struct WorkoutHistoryView: View {
     private enum Route: Hashable {
         case calendar
         case recent
+        case templates
         case splitMix
         case totalVolume
         case byExercise
@@ -68,6 +69,7 @@ struct WorkoutHistoryView: View {
                 switch route {
                 case .calendar: CalendarView()
                 case .recent:   RecentWorkoutsView()
+                case .templates: TemplateHistoryView()
                 case .splitMix: SplitMixView()
                 case .totalVolume: TotalVolumeView()
                 case .byExercise: ExerciseIndexView()
@@ -139,9 +141,11 @@ struct WorkoutHistoryView: View {
     private func tile(for kind: HistoryTileKind, index: Int, minHeight: CGFloat) -> some View {
         switch kind {
 
-        // How many workouts logged, all time.
+        // How many workouts logged, all time — and the way into comparing
+        // sessions of a template.
         case .workouts:
-            HistoryTile(title: kind.title, index: index, minHeight: minHeight) {
+            HistoryTile(title: kind.title, index: index, minHeight: minHeight,
+                        action: tap({ path.append(.templates) })) {
                 TileValue(value: "\(vm.workouts.count)",
                           unit: vm.workouts.count == 1 ? "session" : "sessions")
             }
