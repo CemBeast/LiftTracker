@@ -30,27 +30,45 @@ struct TemplateComparisonView: View {
     /// open by default — same as the workout log.
     @State private var collapsed: Set<String> = []
 
+    /// ALL (`nil`) or one diet: only that diet's sessions can be picked, and
+    /// the default pair is its two newest. A chosen pair outside it falls
+    /// back to that default (see `pair`).
+    @State private var dietFilter: Diet?
+
     enum Side: Identifiable {
         case then, now
         var id: Self { self }
     }
 
     var body: some View {
-        let sessions = vm.workouts.sessions(following: templateID)
+        let diets = vm.goals.dietTimeline
+        let sessions = diets.filter(vm.workouts.sessions(following: templateID), dietFilter)
         let comparison = pair(from: sessions).map { TemplateComparison($0.0, $0.1) }
 
-        Group {
+        VStack(spacing: 0) {
+            if !diets.isEmpty {
+                BPSegmented(options: [(Diet?.none, "All")] + Diet.allCases.map { (Optional($0), $0.title) },
+                            selection: $dietFilter)
+                    .padding(.horizontal, BP.Space.lg)
+                    .padding(.top, BP.Space.md)
+            }
             if let comparison {
                 content(comparison)
+            } else if let dietFilter {
+                BPEmptyState(title: "Nothing to Compare",
+                             message: "Need two sessions of this template on a \(dietFilter.noun).")
+                    .frame(maxHeight: .infinity)
             } else {
                 // Reached only if sessions were deleted while this was open.
                 BPEmptyState(title: "Nothing to Compare",
                              message: "This template needs two finished sessions that followed it.")
+                    .frame(maxHeight: .infinity)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: comparison?.now.template?.name ?? "Compare",
-                     subtitle: comparison.map(subtitle),
+            BPHeader(title: comparison?.now.template?.name
+                        ?? vm.templates.first { $0.id == templateID }?.name ?? "Compare",
+                     subtitle: comparison.map { subtitle($0, count: sessions.count) },
                      onBack: { dismiss() })
         }
         .bpScreen()
@@ -81,13 +99,13 @@ struct TemplateComparisonView: View {
     }
 
     /// `14D APART · 6 SESSIONS`
-    private func subtitle(_ comparison: TemplateComparison) -> String {
+    private func subtitle(_ comparison: TemplateComparison, count: Int) -> String {
         let days = Calendar.current.dateComponents(
             [.day],
             from: Calendar.current.startOfDay(for: comparison.then.date),
             to: Calendar.current.startOfDay(for: comparison.now.date)).day ?? 0
-        let count = vm.workouts.sessions(following: templateID).count
-        return "\(days)D apart · \(count) sessions"
+        let diet = dietFilter.map { " · \($0.stamp)" } ?? ""
+        return "\(days)D apart · \(count) sessions\(diet)"
     }
 
     // MARK: - Content

@@ -50,7 +50,8 @@ struct ExerciseSessionsView: View {
                 LazyVStack(spacing: BP.Space.md) {
                     if let records = RepRecords(sessions: sessions) {
                         NavigationLink {
-                            RepRecordsView(title: title, records: records)
+                            RepRecordsView(title: title, sessions: sessions,
+                                           diets: vm.goals.dietTimeline)
                         } label: {
                             Text(records.title.uppercased())
                                 .lineLimit(1)

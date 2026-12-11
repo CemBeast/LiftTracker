@@ -14,31 +14,63 @@ import SwiftUI
 struct RepRecordsView: View {
 
     let title: String
-    let records: RepRecords
+    let sessions: [LoggedSession]
+    /// Empty hides the diet filter.
+    let diets: DietTimeline
+
+    @State private var dietFilter: Diet?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Built from the chosen diet's sessions only: CUT is your best across
+    /// every cut, pooled.
+    private var records: RepRecords? {
+        RepRecords(sessions: diets.filter(sessions, dietFilter))
+    }
 
     var body: some View {
+        let records = records
         ScrollView {
-            table
-                .bpPanel()
-                .padding(.horizontal, BP.Space.lg)
-                .padding(.vertical, BP.Space.md)
-                .frame(maxWidth: 700)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: BP.Space.md) {
+                if !diets.isEmpty {
+                    BPSegmented(options: [(Diet?.none, "All")] + Diet.allCases.map { (Optional($0), $0.title) },
+                                selection: $dietFilter)
+                }
+                if let records {
+                    RepRecordsTable(records: records)
+                        .bpPanel()
+                } else {
+                    BPEmptyState(title: "Nothing Yet",
+                                 message: "No sessions of this on a \(dietFilter?.noun ?? "diet") yet.")
+                }
+            }
+            .padding(.horizontal, BP.Space.lg)
+            .padding(.vertical, BP.Space.md)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: title, subtitle: subtitle, onBack: { dismiss() })
+            BPHeader(title: title, subtitle: records.map(subtitle), onBack: { dismiss() })
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var subtitle: String {
+    private func subtitle(_ records: RepRecords) -> String {
         let count = records.rows.count
-        return "\(records.title) · \(count) \(count == 1 ? "weight" : "weights")"
+        let diet = dietFilter.map { " · \($0.stamp)" } ?? ""
+        return "\(records.title) · \(count) \(count == 1 ? "weight" : "weights")\(diet)"
     }
+}
+
+/// The table itself, for one set of records.
+private struct RepRecordsTable: View {
+
+    let records: RepRecords
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View { table }
 
     /// Five columns side by side, until accessibility type sizes. There an SE
     /// can't hold them — something truncates whichever way the space is

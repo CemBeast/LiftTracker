@@ -118,6 +118,18 @@ struct DietPhaseTests {
         #expect(!t.matches(date(3, 2), .bulk, calendar: calendar))
     }
 
+    // MARK: - Filtering
+
+    @Test func filtersSessionsByDiet() {
+        let t = goals([(.cut, date(3, 1)), (.bulk, date(6, 1))]).dietTimeline
+        let sessions = [date(2, 1), date(3, 5), date(6, 2)].map {
+            LoggedSession(id: UUID(), date: $0, sets: [])
+        }
+        #expect(t.filter(sessions, nil, calendar: calendar).count == 3)
+        #expect(t.filter(sessions, .cut, calendar: calendar).map(\.date) == [date(3, 5)])
+        #expect(t.filter(sessions, .maintain, calendar: calendar).isEmpty)
+    }
+
     // MARK: - Decoding
 
     @Test func decodesOldGoalsWithoutDiet() throws {

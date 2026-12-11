@@ -129,3 +129,23 @@ struct DietTimeline: Equatable {
         return diet(on: date, calendar: calendar) == filter
     }
 }
+
+// MARK: - Filtering
+
+/// Anything with a date a diet can be read off.
+protocol DietDated {
+    var date: Date { get }
+}
+
+extension LoggedSession: DietDated {}
+extension Workout: DietDated {}
+extension MeasurementEntry: DietDated {}
+
+extension DietTimeline {
+    /// The items on that diet, in their order. `nil` (ALL) keeps everything.
+    func filter<Item: DietDated>(_ items: [Item], _ diet: Diet?,
+                                 calendar: Calendar = .current) -> [Item] {
+        guard diet != nil else { return items }
+        return items.filter { matches($0.date, diet, calendar: calendar) }
+    }
+}
