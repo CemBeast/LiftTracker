@@ -270,10 +270,10 @@ enum BP {
     enum Phase {
         static func fill(_ diet: Diet) -> SwiftUI.Color {
             switch diet {
-            case .cut:      BP.Color.textSecondary.opacity(0.16)
-            case .bulk:     BP.Color.textSecondary.opacity(0.09)
+            case .cut:      BP.Color.textSecondary.opacity(0.20)
+            case .bulk:     BP.Color.textSecondary.opacity(0.11)
             case .maintain: BP.Color.textSecondary.opacity(0.05)
-            case .noDiet:   BP.Color.textSecondary.opacity(0.02)
+            case .noDiet:   BP.Color.textSecondary.opacity(0.0)
             }
         }
         /// The CUT / BULK stamp at a band's top-left.

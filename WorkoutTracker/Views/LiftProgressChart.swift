@@ -83,7 +83,7 @@ struct LiftProgressChart: View {
                         selection: $range)
             navigator(points)
             readout(visible, selected: pick)
-            chart(points, scale: scale, bands: bands, visible: visible,
+            chart(points, scale: scale, bands: bands, visible: visible, window: window,
                   lit: pick.flatMap { lit($0, in: points) })
 
             // Under the x-axis: the range picker up top says *when*, this says
@@ -267,7 +267,8 @@ struct LiftProgressChart: View {
     // MARK: - Chart
 
     private func chart(_ points: [ProgressPoint], scale: ValueScale, bands: Bands,
-                       visible: [ProgressPoint], lit: ProgressPoint?) -> some View {
+                       visible: [ProgressPoint], window: DateInterval,
+                       lit: ProgressPoint?) -> some View {
         // The line runs through real sessions only; deloads sit off it as
         // hollow squares, so a planned light week can't dip the trend.
         let layout = LineLayout(points.filter { !$0.isDeload }, plotsLoad: metric == .load,
@@ -281,12 +282,25 @@ struct LiftProgressChart: View {
                 RectangleMark(xStart: .value("Date", band.start),
                               xEnd: .value("Date", band.end ?? end))
                     .foregroundStyle(BP.Phase.fill(band.diet))
+            }
+            // A hairline at each switch, so neighbouring greys still part.
+            ForEach(dietBands(from: earliest, to: end).filter { $0.start > earliest }) { band in
+                RuleMark(x: .value("Date", band.start))
+                    .foregroundStyle(BP.Color.hairline)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+            }
+            // Stamped where each band enters the settled window, not where it
+            // starts — a cut that began two months back still says CUT.
+            ForEach(dietBands(from: window.start, to: window.end)) { band in
+                RuleMark(x: .value("Date", band.start))
+                    .foregroundStyle(.clear)
                     .annotation(position: .overlay, alignment: .topLeading, spacing: 0) {
                         Text(band.diet.stamp)
                             .font(BP.Font.micro)
                             .tracking(1.2)
                             .foregroundStyle(BP.Phase.stamp)
                             .lineLimit(1)
+                            .fixedSize()
                             .padding(BP.Space.xs)
                     }
             }
