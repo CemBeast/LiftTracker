@@ -133,3 +133,37 @@ nonisolated final class PhotoStore: Sendable {
         try? fm.removeItem(at: stagingDirectory)
     }
 }
+
+/// The staged photos of one open log sheet, cleaned up when the sheet goes.
+///
+/// Held in the sheet's `@State`, so `deinit` runs however the sheet closes:
+/// `[X]`, swipe-down, Delete. `onDisappear` can't do this job — it also fires
+/// when a full-screen cover (the camera, a `bpConfirm`) opens on top, which
+/// would delete photos the sheet is still showing.
+///
+/// After Save, whatever the entry used has already moved out of staging, so
+/// discarding every name is correct either way: only leftovers (a photo taken
+/// and then replaced before Save) are still there to delete.
+nonisolated final class PhotoStagingSession {
+    private let store: PhotoStore
+    private var names: Set<String> = []
+
+    init(store: PhotoStore = .shared) {
+        self.store = store
+    }
+
+    func add(_ filename: String) {
+        names.insert(filename)
+    }
+
+    /// Call right after Save's commit: deletes the leftovers now rather than
+    /// whenever SwiftUI frees the state.
+    func settle() {
+        store.discard(names)
+        names = []
+    }
+
+    deinit {
+        store.discard(names)
+    }
+}

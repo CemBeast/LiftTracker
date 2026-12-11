@@ -258,6 +258,22 @@ enum BP {
         static let selectedEdge: CGFloat = 150
     }
 
+    // MARK: Photo
+    //
+    // Progress photos. One frame shape everywhere — slot, calendar day,
+    // compare column, camera — so a photo is never cropped two ways.
+
+    enum Photo {
+        /// Width ÷ height: portrait 3:4, the phone camera's native shape.
+        static let aspect: CGFloat = 3.0 / 4.0
+        /// The camera's ghost of your last shot: enough to line up a
+        /// shoulder against, faint enough not to fight the live preview.
+        static let ghostOpacity: Double = 0.3
+        /// Pixel size a thumbnail is decoded at. Covers a third of a Pro Max
+        /// width at 3×; the full-screen viewer asks for `PhotoStore.maxPixel`.
+        static let thumbnailPixels: CGFloat = 600
+    }
+
     /// Spacing of the background grid, in points.
     static let gridCell: CGFloat = 22
     /// Every Nth grid line is drawn brighter.

@@ -121,4 +121,32 @@ struct PhotoStoreTests {
         #expect(files(in: photosDir) == [a])
         #expect(files(in: stagingDir).isEmpty)
     }
+
+    // MARK: Staging session
+
+    @Test func stagingSessionDiscardsEverythingWhenDroppedUnsaved() throws {
+        let store = makeStore()
+        var name = ""
+        do {
+            let session = PhotoStagingSession(store: store)
+            name = try store.stage(png(width: 30, height: 40))
+            session.add(name)
+        }
+        #expect(store.url(for: name) == nil)
+    }
+
+    @Test func settledSessionKeepsWhatWasSaved() throws {
+        let store = makeStore()
+        let kept = try store.stage(png(width: 30, height: 40))
+        let dropped = try store.stage(png(width: 30, height: 40))
+        do {
+            let session = PhotoStagingSession(store: store)
+            session.add(kept)
+            session.add(dropped)
+            store.commit(entry(kept), replacing: nil)
+            session.settle()
+        }
+        #expect(exists(kept, in: photosDir))
+        #expect(store.url(for: dropped) == nil)
+    }
 }

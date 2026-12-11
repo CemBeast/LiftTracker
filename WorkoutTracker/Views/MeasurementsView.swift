@@ -194,6 +194,8 @@ struct MeasurementsView: View {
         }
         let tape = MeasurementSite.allCases.filter { $0.unit == .inch && entry.value(for: $0) != nil }.count
         if tape > 0 { parts.append("\(tape) tape") }
+        let photoCount = entry.photoFilenames.count
+        if photoCount > 0 { parts.append("\(photoCount) photo\(photoCount == 1 ? "" : "s")") }
         return parts.joined(separator: " · ").uppercased()
     }
 
