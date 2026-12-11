@@ -34,6 +34,8 @@ struct MeasurementLogView: View {
     @State private var photos: [PhotoPose: String]
     /// Owns this sheet's staged files; frees them however the sheet closes.
     @State private var staging = PhotoStagingSession()
+    /// The pose the camera opens on; `nil` while it's closed.
+    @State private var cameraPose: PhotoPose?
 
     init(editing: MeasurementEntry? = nil) {
         self.editing = editing
@@ -83,7 +85,7 @@ struct MeasurementLogView: View {
                 VStack(alignment: .leading, spacing: BP.Space.lg) {
                     MeasurementDateStepper(date: $date)
                     PhotoSlots(photos: $photos,
-                               onCamera: nil,
+                               onCamera: { cameraPose = $0 },
                                onStaged: { staging.add($0) })
                     ForEach(MeasurementSite.Group.allCases) { group in
                         section(group)
@@ -104,6 +106,16 @@ struct MeasurementLogView: View {
                 if !keyboardVisible { saveBar }
             }
             .trackingKeyboard($keyboardVisible)
+            .fullScreenCover(item: $cameraPose) { pose in
+                PhotoCameraView(
+                    startPose: pose,
+                    filled: Set(photos.keys),
+                    ghostFor: { [measurements = vm.measurements, date, id = editing?.id] pose in
+                        measurements.latestPhoto(pose, before: date, excluding: id)
+                    },
+                    onStaged: { staging.add($0) },
+                    onUse: { pose, name in photos[pose] = name })
+            }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
             .bpConfirm(
