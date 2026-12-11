@@ -68,3 +68,13 @@ fixes it.
 
 10. **UI tests don't start.** `WorkoutTrackerUITests` timed out waiting for the
     AX loaded notification on the iPhone 17 simulator.
+
+11. **Photo camera timer race.** In `PhotoCameraView.shutter()`, cancelling a
+    countdown and starting a new one right away can let the old task's `defer`
+    clear the new task's `shooting` handle, so the next "Cancel Timer" tap
+    won't stop it.
+
+12. **Photos screen month index after deletes.** `ProgressPhotosView` keeps
+    `monthIndex` after the month list shrinks (photos removed while the screen
+    is open), and shows the empty state until reopened. Clamp it like
+    `CalendarView.clamped`.

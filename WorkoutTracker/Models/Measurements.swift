@@ -136,11 +136,15 @@ struct MeasurementEntry: Codable, Identifiable, Equatable {
     /// `Goals.weeklySets`: an unknown key from another build is ignored
     /// instead of failing the whole file.
     private(set) var values: [String: Double]
+    /// Progress photos: `PhotoPose.rawValue` → a filename in `PhotoStore`.
+    /// Only the name lives in the JSON; the image is a file of its own.
+    private(set) var photos: [String: String]
 
     init(id: UUID = UUID(), date: Date = .now, values: [MeasurementSite: Double] = [:]) {
         self.id = id
         self.date = date
         self.values = [:]
+        self.photos = [:]
         for (site, value) in values { set(value, for: site) }
     }
 
@@ -153,9 +157,23 @@ struct MeasurementEntry: Codable, Identifiable, Equatable {
         values[site.rawValue] = value.flatMap { site.validRange.contains($0) ? $0 : nil }
     }
 
-    var isEmpty: Bool { values.isEmpty }
+    func photo(for pose: PhotoPose) -> String? {
+        photos[pose.rawValue]
+    }
 
-    private enum CodingKeys: String, CodingKey { case id, date, values }
+    /// `nil` clears the slot. Only the reference — the file is `PhotoStore`'s.
+    mutating func setPhoto(_ filename: String?, for pose: PhotoPose) {
+        photos[pose.rawValue] = filename
+    }
+
+    var photoFilenames: Set<String> { Set(photos.values) }
+
+    var hasPhotos: Bool { !photos.isEmpty }
+
+    /// A photos-only sitting is a real entry.
+    var isEmpty: Bool { values.isEmpty && photos.isEmpty }
+
+    private enum CodingKeys: String, CodingKey { case id, date, values, photos }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -167,6 +185,34 @@ struct MeasurementEntry: Codable, Identifiable, Equatable {
                 guard let site = MeasurementSite(rawValue: key) else { return true }
                 return site.validRange.contains(value)
             }
+        // Unlike `values`, an unknown pose is dropped: its file would have no
+        // slot to show in, and keeping the name would keep the file forever.
+        photos = (try c.decodeIfPresent([String: String].self, forKey: .photos) ?? [:])
+            .filter { PhotoPose(rawValue: $0.key) != nil }
+    }
+}
+
+/// The three progress-photo angles, in shooting order.
+enum PhotoPose: String, CaseIterable, Codable, Identifiable {
+    case front, side, back
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .front: "Front"
+        case .side:  "Side"
+        case .back:  "Back"
+        }
+    }
+
+    /// Four letters, so three slot captions sit the same width.
+    var short: String {
+        switch self {
+        case .front: "FRNT"
+        case .side:  "SIDE"
+        case .back:  "BACK"
+        }
     }
 }
 
@@ -176,6 +222,17 @@ extension Collection<MeasurementEntry> {
     func latest(_ site: MeasurementSite) -> (date: Date, value: Double)? {
         self.compactMap { e in e.value(for: site).map { (e.date, $0) } }
             .max { $0.0 < $1.0 }
+    }
+}
+
+extension Collection<MeasurementEntry> {
+    /// The camera's ghost: the newest photo of a pose from an entry dated
+    /// before `date`. `excluding` keeps an entry being edited from ghosting
+    /// itself.
+    func latestPhoto(_ pose: PhotoPose, before date: Date, excluding id: UUID?) -> String? {
+        self.filter { $0.id != id && $0.date < date }
+            .compactMap { e in e.photo(for: pose).map { (e.date, $0) } }
+            .max { $0.0 < $1.0 }?.1
     }
 }
 

@@ -180,4 +180,47 @@ struct MeasurementsTests {
         let flat = MeasurementScale(values: [180])
         #expect(flat.domain.lowerBound < 180 && flat.domain.upperBound > 180)
     }
+
+    // MARK: Photos
+
+    @Test func oldFilesWithoutPhotosStillDecode() throws {
+        let entry = try decode(MeasurementEntry.self, """
+            {"id":"\(UUID().uuidString)","date":0,"values":{"weight":180}}
+            """)
+        #expect(entry.photos.isEmpty)
+        #expect(entry.value(for: .weight) == 180)
+    }
+
+    @Test func photosRoundTripAndUnknownPosesAreDropped() throws {
+        let entry = try decode(MeasurementEntry.self, """
+            {"id":"\(UUID().uuidString)","date":0,
+             "photos":{"front":"a.jpg","elbow":"b.jpg"}}
+            """)
+        #expect(entry.photo(for: .front) == "a.jpg")
+        #expect(entry.photoFilenames == ["a.jpg"])
+        let back = try JSONDecoder().decode(MeasurementEntry.self,
+                                            from: JSONEncoder().encode(entry))
+        #expect(back == entry)
+    }
+
+    @Test func photoOnlyEntryIsNotEmpty() {
+        var entry = MeasurementEntry()
+        entry.setPhoto("a.jpg", for: .side)
+        #expect(!entry.isEmpty)
+        #expect(entry.hasPhotos)
+        entry.setPhoto(nil, for: .side)
+        #expect(entry.isEmpty)
+    }
+
+    @Test func latestPhotoSkipsSelfAndLaterEntries() {
+        func day(_ d: Double) -> Date { Date(timeIntervalSince1970: d * 86_400) }
+        var a = MeasurementEntry(date: day(0));  a.setPhoto("a", for: .front)
+        var b = MeasurementEntry(date: day(31)); b.setPhoto("b", for: .front)
+        var c = MeasurementEntry(date: day(59)); c.setPhoto("c", for: .front)
+        let entries = [a, b, c]
+        #expect(entries.latestPhoto(.front, before: day(45), excluding: c.id) == "b")
+        #expect(entries.latestPhoto(.front, before: day(14), excluding: nil) == "a")
+        #expect(entries.latestPhoto(.front, before: day(60), excluding: c.id) == "b")
+        #expect(entries.latestPhoto(.back, before: day(60), excluding: nil) == nil)
+    }
 }

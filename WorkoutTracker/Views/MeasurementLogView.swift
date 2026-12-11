@@ -30,6 +30,12 @@ struct MeasurementLogView: View {
     @State private var openTips: Set<MeasurementSite> = []
     @State private var keyboardVisible = false
     @State private var confirmingDelete = false
+    /// Front/side/back filenames, held like `text` until Save.
+    @State private var photos: [PhotoPose: String]
+    /// Owns this sheet's staged files; frees them however the sheet closes.
+    @State private var staging = PhotoStagingSession()
+    /// The pose the camera opens on; `nil` while it's closed.
+    @State private var cameraPose: PhotoPose?
 
     init(editing: MeasurementEntry? = nil) {
         self.editing = editing
@@ -39,6 +45,11 @@ struct MeasurementLogView: View {
             if let value = editing?.value(for: site) { text[site] = site.format(value) }
         }
         _text = State(initialValue: text)
+        var photos: [PhotoPose: String] = [:]
+        for pose in PhotoPose.allCases {
+            if let name = editing?.photo(for: pose) { photos[pose] = name }
+        }
+        _photos = State(initialValue: photos)
     }
 
     /// What Save would store.
@@ -46,6 +57,9 @@ struct MeasurementLogView: View {
         var entry = MeasurementEntry(id: editing?.id ?? UUID(), date: date)
         for site in MeasurementSite.allCases {
             entry.set(text[site].flatMap(MeasurementFieldText.value), for: site)
+        }
+        for pose in PhotoPose.allCases {
+            entry.setPhoto(photos[pose], for: pose)
         }
         return entry
     }
@@ -70,6 +84,9 @@ struct MeasurementLogView: View {
                 // the keyboard shrinks the viewport, dropping focus.
                 VStack(alignment: .leading, spacing: BP.Space.lg) {
                     MeasurementDateStepper(date: $date)
+                    PhotoSlots(photos: $photos,
+                               onCamera: { cameraPose = $0 },
+                               onStaged: { staging.add($0) })
                     ForEach(MeasurementSite.Group.allCases) { group in
                         section(group)
                     }
@@ -89,6 +106,16 @@ struct MeasurementLogView: View {
                 if !keyboardVisible { saveBar }
             }
             .trackingKeyboard($keyboardVisible)
+            .fullScreenCover(item: $cameraPose) { pose in
+                PhotoCameraView(
+                    startPose: pose,
+                    filled: Set(photos.keys),
+                    ghostFor: { [measurements = vm.measurements, date, id = editing?.id] pose in
+                        measurements.latestPhoto(pose, before: date, excluding: id)
+                    },
+                    onStaged: { staging.add($0) },
+                    onUse: { pose, name in photos[pose] = name })
+            }
             .bpScreen()
             .toolbar(.hidden, for: .navigationBar)
             .bpConfirm(
@@ -123,7 +150,11 @@ struct MeasurementLogView: View {
 
     private var subtitle: String {
         let count = draft.values.count
-        return count == 0 ? "Fill in only what you measured" : "\(count) measured"
+        let photoCount = draft.photoFilenames.count
+        var parts: [String] = []
+        if count > 0 { parts.append("\(count) measured") }
+        if photoCount > 0 { parts.append("\(photoCount) photo\(photoCount == 1 ? "" : "s")") }
+        return parts.isEmpty ? "Fill in only what you measured" : parts.joined(separator: " · ")
     }
 
     // MARK: - Sections
@@ -244,6 +275,7 @@ struct MeasurementLogView: View {
             BPRule()
             Button(editing == nil ? "Save Measurements" : "Save Changes") {
                 vm.saveMeasurement(draft)
+                staging.settle()
                 dismiss()
             }
             .buttonStyle(canSave ? .bpFilled : .bp)
