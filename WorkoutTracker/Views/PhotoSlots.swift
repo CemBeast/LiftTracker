@@ -32,6 +32,10 @@ struct PhotoThumbnail: View {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
+                        // `.fill` overflows the frame; clipping hides that
+                        // but doesn't stop it catching taps (it was stealing
+                        // the pose picker's taps on Compare).
+                        .allowsHitTesting(false)
                 } else if filename == nil, let emptyGlyph {
                     Text(emptyGlyph)
                         .font(BP.Font.title)
@@ -39,6 +43,7 @@ struct PhotoThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: BP.Radius.control))
+            .contentShape(.rect)
             .overlay(
                 RoundedRectangle(cornerRadius: BP.Radius.control)
                     .strokeBorder(highlighted ? BP.Color.accent : BP.Color.hairlineFaint, lineWidth: 1)
