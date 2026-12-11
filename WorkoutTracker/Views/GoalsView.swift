@@ -30,7 +30,7 @@ enum GoalSection: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .body:         "Body weight and body fat vs goal"
+        case .body:         "Diet, body weight and body fat vs goal"
         case .lifts:        "Targets per lift: weight × reps or hold time"
         case .weekly:       "Sets per muscle and cardio minutes each week"
         case .measurements: "Weight, body fat and tape sizes over time"

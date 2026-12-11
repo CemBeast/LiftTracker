@@ -78,3 +78,9 @@ fixes it.
     `monthIndex` after the month list shrinks (photos removed while the screen
     is open), and shows the empty state until reopened. Clamp it like
     `CalendarView.clamped`.
+
+13. **Diet phase ↔ body-weight goal (future + edge-case testing).** Diet
+    (Goals → Body, DIET panel) and the body-weight goal are independent on
+    purpose for now (Cem, 2026-12-10). Revisit linking them — e.g. a goal
+    below your weight while on a BULK — and edge-case test that link when
+    it's built.

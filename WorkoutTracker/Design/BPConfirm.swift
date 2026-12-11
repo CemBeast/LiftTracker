@@ -26,6 +26,7 @@ extension View {
                    message: String? = nil,
                    confirm: String,
                    cancel: String = "Cancel",
+                   destructive: Bool = true,
                    isPresented: Binding<Bool>,
                    action: @escaping () -> Void) -> some View {
         // A `fullScreenCover` rather than an `.overlay`: the overlay would be
@@ -38,6 +39,7 @@ extension View {
                             message: message,
                             confirmTitle: confirm,
                             cancelTitle: cancel,
+                            destructive: destructive,
                             action: action)
                 // Without this the cover paints an opaque black page and the
                 // scrim underneath it is pointless.
@@ -64,6 +66,9 @@ private struct BPConfirmDialog: View {
     let message: String?
     let confirmTitle: String
     let cancelTitle: String
+    /// Red when the confirm loses something; accent when it's a commitment
+    /// that isn't a deletion (switching diet). Red is for danger only.
+    let destructive: Bool
     let action: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -91,7 +96,7 @@ private struct BPConfirmDialog: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: BP.Space.md) {
 
-            Text("Confirm").bpLabel(BP.Color.danger)
+            Text("Confirm").bpLabel(tint)
 
             Text(title)
                 .font(BP.Font.title)
@@ -126,7 +131,7 @@ private struct BPConfirmDialog: View {
                 } label: {
                     Text(confirmTitle).lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .buttonStyle(.bpDestructiveFilled)
+                .buttonStyle(destructive ? .bpDestructiveFilled : .bpFilled)
             }
         }
         .frame(maxWidth: 360, alignment: .leading)
@@ -134,8 +139,10 @@ private struct BPConfirmDialog: View {
         // The panel fill is translucent by design, which would let the dimmed
         // screen show through the dialog; base underneath makes it solid.
         .background(BP.Color.base)
-        .bpCornerMarks(BP.Color.danger)
+        .bpCornerMarks(tint)
     }
+
+    private var tint: Color { destructive ? BP.Color.danger : BP.Color.accent }
 }
 
 #Preview {

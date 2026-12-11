@@ -263,6 +263,25 @@ enum BP {
     // Progress photos. One frame shape everywhere — slot, calendar day,
     // compare column, camera — so a photo is never cropped two ways.
 
+    /// Diet-phase bands behind the strength chart. Greys, not hues (rule 3:
+    /// hue is data, and a diet isn't a category to colour) — each diet a
+    /// different strength of the same grey, and always stamped, so the
+    /// bands read in greyscale.
+    enum Phase {
+        static func fill(_ diet: Diet) -> SwiftUI.Color {
+            switch diet {
+            case .cut:      BP.Color.textSecondary.opacity(0.20)
+            case .bulk:     BP.Color.textSecondary.opacity(0.11)
+            case .maintain: BP.Color.textSecondary.opacity(0.05)
+            case .noDiet:   BP.Color.textSecondary.opacity(0.0)
+            }
+        }
+        /// The CUT / BULK stamp at a band's top-left.
+        static let stamp = BP.Color.textTertiary
+        /// Points outside the chosen diet filter.
+        static let dimmed: Double = 0.25
+    }
+
     enum Photo {
         /// Width ÷ height: portrait 3:4, the phone camera's native shape.
         static let aspect: CGFloat = 3.0 / 4.0

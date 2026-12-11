@@ -95,3 +95,62 @@ extension Collection<MeasurementEntry> {
         return (oldest, newest)
     }
 }
+
+// MARK: - Diet presets
+
+/// A one-tap pair for Compare, read off the diet timeline: `first` is the
+/// earlier photo, `second` the later.
+struct ComparePreset: Identifiable, Equatable {
+    let title: String
+    let first: UUID
+    let second: UUID
+
+    var id: String { title }
+}
+
+extension Collection<MeasurementEntry> {
+
+    /// Pairs that make sense against your diets, for one pose, newest first:
+    ///
+    /// 1. THIS CUT — the current diet's first photo → its latest.
+    /// 2. LAST BULK — the diet before it, first → last.
+    /// 3. BULK END → CUT — the last photo of that diet → the latest now.
+    /// 4. LAST X — for every other diet (the current one's earlier stretch
+    ///    included), its most recent finished stretch, first → last.
+    ///
+    /// A stretch's photos are the ones taken inside it — a photo from the
+    /// week before a cut isn't the cut's start. A pair without two distinct
+    /// photos is left out.
+    func comparePresets(_ pose: PhotoPose, timeline: DietTimeline,
+                        calendar: Calendar = .current) -> [ComparePreset] {
+        let periods = timeline.periods(calendar: calendar)
+        guard let current = periods.last else { return [] }
+        let photos = entries(with: pose).reversed() as [MeasurementEntry]   // oldest first
+        func inside(_ period: DietPeriod) -> [MeasurementEntry] {
+            photos.filter { period.contains($0.date, calendar: calendar) }
+        }
+
+        var presets: [ComparePreset] = []
+        func add(_ title: String, _ a: MeasurementEntry?, _ b: MeasurementEntry?) {
+            guard let a, let b, a.id != b.id else { return }
+            presets.append(ComparePreset(title: title, first: a.id, second: b.id))
+        }
+
+        let now = inside(current)
+        add("THIS \(current.diet.stamp)", now.first, now.last)
+
+        let previous = periods.count >= 2 ? periods[periods.count - 2] : nil
+        if let previous {
+            let then = inside(previous)
+            add("LAST \(previous.diet.stamp)", then.first, then.last)
+            add("\(previous.diet.stamp) END → \(current.diet.stamp)", then.last, now.last)
+        }
+
+        for diet in Diet.allCases where diet != previous?.diet {
+            guard let stretch = periods.dropLast().last(where: { $0.diet == diet }) else { continue }
+            let shots = inside(stretch)
+            add("LAST \(diet.stamp)", shots.first, shots.last)
+        }
+        return presets
+    }
+}

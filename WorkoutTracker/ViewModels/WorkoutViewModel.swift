@@ -210,6 +210,12 @@ import Observation
         JSONStore.save(goals, to: Self.goalsFilename)
     }
 
+    /// Dated now, by the app — there's no way to pass a date in.
+    func switchDiet(to diet: Diet) {
+        goals.switchDiet(to: diet)
+        JSONStore.save(goals, to: Self.goalsFilename)
+    }
+
     /// A body goal's progress against your measurements — body fat counts
     /// estimates, so a tape-only user still sees it move.
     func bodyGoalProgress(for site: MeasurementSite) -> BodyGoalProgress? {

@@ -25,6 +25,12 @@ struct LiftProgressChart: View {
     let selected: UUID?
     /// A point was tapped: open this session.
     let onSelect: (UUID) -> Void
+    /// Drawn as bands behind the line; empty draws none and hides the filter.
+    let diets: DietTimeline
+
+    /// ALL (`nil`) or one diet: the readout counts only its sessions and
+    /// the rest dim. The line stays whole, so the timeline still reads.
+    @State private var dietFilter: Diet?
 
     @State private var range: ProgressRange = .month
     /// Where a tap landed, as Swift Charts reports it. Only ever a hand-off —
@@ -43,11 +49,12 @@ struct LiftProgressChart: View {
     /// Arriving with a session already selected (via `[↗]`) opens on that
     /// session — in the mode its best set was, on the month it was in — so its
     /// lit point is on screen. Otherwise: the newest session's mode, this month.
-    init(modes: LiftProgress.Modes, selected: UUID? = nil,
+    init(modes: LiftProgress.Modes, selected: UUID? = nil, diets: DietTimeline = DietTimeline([]),
          onSelect: @escaping (UUID) -> Void = { _ in }) {
         self.modes = modes
         self.selected = selected
         self.onSelect = onSelect
+        self.diets = diets
 
         let mode = selected.flatMap(modes.mode(of:)) ?? modes.latest
         var start = ProgressRange.month.latestStart()
@@ -66,7 +73,7 @@ struct LiftProgressChart: View {
     var body: some View {
         let points = progress.points(for: range)
         let window = range.interval(from: settled)
-        let visible = points.filter { window.contains($0.date) }
+        let visible = points.filter { window.contains($0.date) && inFilter($0) }
         let scale = ValueScale(values: Self.framing(points, in: window).map(\.top), metric: metric)
         let bands = Bands(line: scale.domain, tallest: points.map(\.sets).max() ?? 1)
         let pick = selectedSession
@@ -76,7 +83,7 @@ struct LiftProgressChart: View {
                         selection: $range)
             navigator(points)
             readout(visible, selected: pick)
-            chart(points, scale: scale, bands: bands, visible: visible,
+            chart(points, scale: scale, bands: bands, visible: visible, window: window,
                   lit: pick.flatMap { lit($0, in: points) })
 
             // Under the x-axis: the range picker up top says *when*, this says
@@ -85,6 +92,11 @@ struct LiftProgressChart: View {
             if modes.available.count > 1 {
                 BPSegmented(options: modes.available.map { (Optional($0), $0.title) },
                             selection: $mode)
+            }
+
+            if !diets.isEmpty {
+                BPSegmented(options: [(Diet?.none, "All")] + Diet.allCases.map { (Optional($0), $0.title) },
+                            selection: $dietFilter)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,7 +267,8 @@ struct LiftProgressChart: View {
     // MARK: - Chart
 
     private func chart(_ points: [ProgressPoint], scale: ValueScale, bands: Bands,
-                       visible: [ProgressPoint], lit: ProgressPoint?) -> some View {
+                       visible: [ProgressPoint], window: DateInterval,
+                       lit: ProgressPoint?) -> some View {
         // The line runs through real sessions only; deloads sit off it as
         // hollow squares, so a planned light week can't dip the trend.
         let layout = LineLayout(points.filter { !$0.isDeload }, plotsLoad: metric == .load,
@@ -264,7 +277,35 @@ struct LiftProgressChart: View {
         let end = range.latestStart().addingTimeInterval(range.visibleLength)
 
         return Chart {
-            // Behind everything: a faint plumb line from the lit point down
+            // Furthest back: one grey band per diet period, stamped.
+            ForEach(dietBands(from: earliest, to: end)) { band in
+                RectangleMark(xStart: .value("Date", band.start),
+                              xEnd: .value("Date", band.end ?? end))
+                    .foregroundStyle(BP.Phase.fill(band.diet))
+            }
+            // A hairline at each switch, so neighbouring greys still part.
+            ForEach(dietBands(from: earliest, to: end).filter { $0.start > earliest }) { band in
+                RuleMark(x: .value("Date", band.start))
+                    .foregroundStyle(BP.Color.hairline)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+            }
+            // Stamped where each band enters the settled window, not where it
+            // starts — a cut that began two months back still says CUT.
+            ForEach(dietBands(from: window.start, to: window.end)) { band in
+                RuleMark(x: .value("Date", band.start))
+                    .foregroundStyle(.clear)
+                    .annotation(position: .overlay, alignment: .topLeading, spacing: 0) {
+                        Text(band.diet.stamp)
+                            .font(BP.Font.micro)
+                            .tracking(1.2)
+                            .foregroundStyle(BP.Phase.stamp)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(BP.Space.xs)
+                    }
+            }
+
+            // Behind everything else: a faint plumb line from the lit point down
             // through its blocks, tying the two bands together.
             if let lit {
                 RuleMark(x: .value("Date", lit.date),
@@ -286,6 +327,7 @@ struct LiftProgressChart: View {
                     .symbol(.square)
                     .symbolSize(BP.Chart.point)
                     .foregroundStyle(BP.Color.accent)
+                    .opacity(inFilter(mark.point) ? 1 : BP.Phase.dimmed)
                     .annotation(position: .top, spacing: BP.Space.xs) {
                         if let load = mark.loadLabel {
                             Text(load)
@@ -388,7 +430,7 @@ struct LiftProgressChart: View {
     /// becomes one bar and the label above carries the number.
     @ChartContentBuilder
     private func blocks(for point: ProgressPoint, bands: Bands) -> some ChartContent {
-        let style = BP.Color.accent.opacity(0.6)
+        let style = BP.Color.accent.opacity(inFilter(point) ? 0.6 : 0.6 * BP.Phase.dimmed)
 
         if bands.countable {
             ForEach(0..<point.sets, id: \.self) { index in
@@ -429,6 +471,23 @@ struct LiftProgressChart: View {
         }
     }
 
+    // MARK: - Diet
+
+    private func inFilter(_ point: ProgressPoint) -> Bool {
+        diets.matches(point.date, dietFilter)
+    }
+
+    /// The periods that overlap the chart's x-domain, cut to it — a band
+    /// can't start before the scale does.
+    private func dietBands(from earliest: Date, to end: Date) -> [DietPeriod] {
+        diets.periods().compactMap { period in
+            let start = max(period.start, earliest)
+            let stop = min(period.end ?? end, end)
+            guard start < stop else { return nil }
+            return DietPeriod(diet: period.diet, start: start, end: stop)
+        }
+    }
+
     // MARK: - Overlay
 
     /// Everything that stays put while the marks scroll underneath: the
@@ -450,7 +509,7 @@ struct LiftProgressChart: View {
             }
 
             if visible.isEmpty {
-                Text("No sessions")
+                Text(dietFilter.map { "No \($0.stamp) sessions" } ?? "No sessions")
                     .bpLabel(BP.Color.textTertiary)
                     .position(x: plot.width / 2, y: plot.minY + BP.Chart.lineHeight / 2)
             }

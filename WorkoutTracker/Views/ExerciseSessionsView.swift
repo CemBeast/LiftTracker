@@ -23,6 +23,7 @@ struct ExerciseSessionsView: View {
     let title: String
     let sessions: [LoggedSession]
 
+    @Environment(WorkoutViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
     /// Starts fully collapsed, matching `WorkoutDetailView`: the list of dates
@@ -49,7 +50,8 @@ struct ExerciseSessionsView: View {
                 LazyVStack(spacing: BP.Space.md) {
                     if let records = RepRecords(sessions: sessions) {
                         NavigationLink {
-                            RepRecordsView(title: title, records: records)
+                            RepRecordsView(title: title, sessions: sessions,
+                                           diets: vm.goals.dietTimeline)
                         } label: {
                             Text(records.title.uppercased())
                                 .lineLimit(1)
@@ -60,7 +62,8 @@ struct ExerciseSessionsView: View {
                     }
 
                     if let modes = LiftProgress.Modes(sessions: sessions) {
-                        LiftProgressChart(modes: modes, selected: selected) { id in
+                        LiftProgressChart(modes: modes, selected: selected,
+                                          diets: vm.goals.dietTimeline) { id in
                             select(id, scroller: scroller)
                         }
                     }
