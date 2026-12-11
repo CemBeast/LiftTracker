@@ -32,6 +32,9 @@ struct PhotoCameraView: View {
 
     @AppStorage("photo-ghost") private var showGhost = true
     @AppStorage("photo-timer") private var timerSeconds = 0
+    /// Also copy each USE'd shot to the camera roll. Off by default: progress
+    /// photos are private, and the app keeps its own copy either way.
+    @AppStorage("photo-save-to-library") private var saveToLibrary = false
 
     @State private var camera = CameraSession()
     @State private var pose: PhotoPose
@@ -198,13 +201,14 @@ struct PhotoCameraView: View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             BPSegmented(options: [(0, "No timer"), (3, "3s"), (10, "10s")],
                         selection: $timerSeconds)
-            HStack(spacing: BP.Space.sm) {
+            // Wraps on an SE rather than clipping the third chip.
+            BPFlow(spacing: BP.Space.sm) {
                 BPChip(label: "Ghost", isActive: showGhost) { showGhost.toggle() }
                     .opacity(ghostFor(pose) == nil ? 0.5 : 1)
                 BPChip(label: camera.isFront ? "Front cam" : "Rear cam",
                        isActive: false) { camera.flip() }
                     .disabled(camera.state != .ready || countdown != nil)
-                Spacer(minLength: 0)
+                BPChip(label: "Save to Photos", isActive: saveToLibrary) { toggleSaveToLibrary() }
             }
             if ghostFor(pose) == nil {
                 Text("No earlier \(pose.title.lowercased()) photo to line up with yet")
@@ -275,8 +279,30 @@ struct PhotoCameraView: View {
         }
     }
 
+    /// Asks for access when turned on, so a refusal shows here — not later,
+    /// after the camera has closed and nobody would see the message.
+    private func toggleSaveToLibrary() {
+        if saveToLibrary {
+            saveToLibrary = false
+            return
+        }
+        Task {
+            if await PhotoStore.requestCameraRollAccess() {
+                saveToLibrary = true
+                failure = nil
+            } else {
+                failure = "Photos access is off — allow it in Settings to save copies"
+            }
+        }
+    }
+
     private func use(_ name: String) {
         onUse(pose, name)
+        if saveToLibrary {
+            // Detached from the view: the copy finishes even if this was the
+            // last pose and the camera closes now.
+            Task.detached { await PhotoStore.shared.copyToCameraRoll(name) }
+        }
         done.insert(pose)
         review = nil
         if let next = nextPose {

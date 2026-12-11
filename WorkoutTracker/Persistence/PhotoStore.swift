@@ -5,6 +5,7 @@
 
 import Foundation
 import ImageIO
+import Photos
 import UniformTypeIdentifiers
 
 /// The progress-photo files. `measurements.json` holds only filenames; the
@@ -120,6 +121,25 @@ nonisolated final class PhotoStore: Sendable {
     func delete(_ entry: MeasurementEntry) {
         for name in entry.photoFilenames {
             try? fm.removeItem(at: photosDirectory.appending(path: name))
+        }
+    }
+
+    // MARK: - Camera roll
+
+    /// Asks for add-only Photos access — the mild prompt that can't read the
+    /// library. A named album would need full access, so there isn't one.
+    static func requestCameraRollAccess() async -> Bool {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        return status == .authorized || status == .limited
+    }
+
+    /// Copies a photo into the camera roll. Best effort: the photo is already
+    /// safe in the app, so a failure here is only a missed copy.
+    func copyToCameraRoll(_ filename: String) async {
+        guard let url = url(for: filename),
+              await Self.requestCameraRollAccess() else { return }
+        try? await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: nil)
         }
     }
 
