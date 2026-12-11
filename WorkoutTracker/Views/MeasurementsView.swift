@@ -29,6 +29,7 @@ struct MeasurementsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BP.Space.lg) {
                 profilePanel
+                photosPanel
                 if vm.measurements.isEmpty { emptyPanel }
                 ForEach(MeasurementSite.Group.allCases) { group in
                     section(group)
@@ -75,6 +76,40 @@ struct MeasurementsView: View {
                 }
                 Spacer(minLength: 0)
                 Text(vm.profile.isComplete ? "[EDIT]" : "[SET]")
+                    .font(BP.Font.readout)
+                    .foregroundStyle(BP.Color.accent)
+            }
+            .bpPanel()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Opens the photo calendar and compare. Always shown, so the feature
+    /// is findable before the first photo.
+    private var photosPanel: some View {
+        let days = vm.measurements.photoDays()
+        return NavigationLink {
+            ProgressPhotosView()
+        } label: {
+            HStack(spacing: BP.Space.md) {
+                VStack(alignment: .leading, spacing: BP.Space.xs) {
+                    Text("Photos").bpLabel()
+                    if let last = days.last {
+                        Text("\(days.count) day\(days.count == 1 ? "" : "s") · last \(last.date.bpAge())")
+                            .font(BP.Font.readout)
+                            .foregroundStyle(BP.Color.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    } else {
+                        Text("No photos yet — add them when you log")
+                            .font(BP.Font.micro)
+                            .foregroundStyle(BP.Color.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+                Text("[OPEN]")
                     .font(BP.Font.readout)
                     .foregroundStyle(BP.Color.accent)
             }
