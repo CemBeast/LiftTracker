@@ -193,12 +193,19 @@ struct CatalogAdditionTests {
     }
 
     @Test func pliéIsAStanceThatMakesAdductorsAFullTarget() {
-        for movement in [MovementCatalog.squat, MovementCatalog.legPress] {
-            let plie = movement.variant([.stance: "plie"])
+        // The squat only pliés with a free weight or none — barbell is its default.
+        let requests: [(Movement, [AxisKind: String])] = [
+            (MovementCatalog.squat,    [.equipment: "bodyweight", .stance: "plie"]),
+            (MovementCatalog.legPress, [.stance: "plie"]),
+        ]
+        for (movement, request) in requests {
+            let plie = movement.variant(request)
+            #expect(plie.choice(on: .stance) == "plie", "\(movement.id) offers plié")
             #expect(plie.primary == .quads, "\(movement.id) stays filed under quads")
             #expect(plie.fullCredit == [.quads, .adductors])
         }
-        #expect(MovementCatalog.squat.variant([.stance: "plie"]).name == "Plié Squat")
+        #expect(MovementCatalog.squat.variant([.equipment: "bodyweight", .stance: "plie"]).name
+                == "Plié Bodyweight Squat")
         #expect(MovementCatalog.legPress.variant([.stance: "plie"]).name == "Plié Leg Press")
     }
 
@@ -267,14 +274,30 @@ struct CatalogAdditionTests {
 
     // MARK: Reps or timed
 
-    @Test func everyCoreLiftCanBeTimedExceptTheTimedOnes() {
+    /// Bodyweight core lifts can be held; loaded ones are dynamic reps.
+    @Test func bodyweightCoreLiftsCanBeTimedLoadedOnesCannot() {
         for movement in MovementCatalog.all where movement.primary == .core {
             let hasMeasure = movement.axis(.measure) != nil
-            #expect(hasMeasure == (movement.loading != .timed),
+            let expected = movement.loading == .bodyweight && movement.holds != .never
+            #expect(hasMeasure == expected,
                     "\(movement.id): measure axis \(hasMeasure ? "on" : "missing")")
         }
-        #expect(lift("plank").axis(.measure) == nil)
+        for id in ["cable-crunch", "cable-woodchopper", "side-bend", "sit-up", "plank"] {
+            #expect(lift(id).axis(.measure) == nil, "\(id) is never timed")
+        }
         #expect(lift("bench-press").axis(.measure) == nil, "only core lifts")
+    }
+
+    @Test func holdsNarrowWhereTimedIsOffered() {
+        let raise = lift("hanging-leg-raise")
+        #expect(raise.variant([.range: "bent", .measure: "timed"]).name == "Timed Hanging Knee Raise")
+        #expect(raise.variant([.range: "toes-to-bar", .measure: "timed"]).id
+                == "hanging-leg-raise|range=toes-to-bar", "toes-to-bar is reps only")
+
+        let crunch = lift("crunch")
+        #expect(crunch.variant([.measure: "timed"]).loading == .timed)
+        #expect(crunch.variant([.equipment: "machine", .measure: "timed"]).id
+                == "crunch|equipment=machine", "the machine crunch is reps only")
     }
 
     @Test func timingLeavesExistingCoreKeysAlone() {
@@ -293,30 +316,249 @@ struct CatalogAdditionTests {
                 == "Timed Decline Crunch")
     }
 
-    /// A weighted core lift keeps its weight when timed — the belt field.
-    @Test func timedWeightedCoreKeepsItsLoad() {
-        let crunch = lift("cable-crunch").variant([.measure: "timed"])
-        #expect(crunch.name == "Timed Cable Crunch")
-        #expect(crunch.loading == .timed)
-        #expect(crunch.loading.takesAddedWeight)
+    /// A timed hold keeps its belt field, for a plate between the feet.
+    @Test func timedCoreKeepsItsBelt() {
+        let hold = lift("hanging-leg-raise").variant([.measure: "timed"])
+        #expect(hold.name == "Timed Hanging Leg Raise")
+        #expect(hold.loading == .timed)
+        #expect(hold.loading.takesAddedWeight)
     }
 
-    /// The case that needs both axes: a machine crunch can be paced, a timed
-    /// one can't, whatever the equipment.
+    /// A machine crunch can be paced; a timed crunch can't.
     @Test func aTimedSetCannotBePaced() {
         let crunch = lift("crunch")
         #expect(crunch.variant([.equipment: "machine", .tempo: "slow"]).name == "Slow Machine Crunch")
-        #expect(crunch.variant([.equipment: "machine", .measure: "timed", .tempo: "slow"]).id
-                == "crunch|equipment=machine|measure=timed")
-        #expect(lift("cable-crunch").variant([.measure: "timed", .tempo: "paused"]).id
-                == "cable-crunch|measure=timed")
+        #expect(crunch.variant([.measure: "timed", .tempo: "slow"]).id == "crunch|measure=timed")
+        #expect(lift("cable-crunch").variant([.tempo: "paused"]).name == "Paused Cable Crunch")
     }
 
     @Test func scapularPullUpIsOneFixedLift() {
         let scap = MovementCatalog.scapularPullUp
         #expect(scap.variantCount == 1)
+        #expect(scap.primary == .lats, "filed beside the pull-up, not under traps")
         #expect(scap.defaultVariant.loading == .bodyweight)
         #expect(scap.defaultVariant.id != MovementCatalog.pullUp.defaultVariant.id)
+    }
+}
+
+// MARK: - Exercise audit
+
+/// The 2026-12-10 audit (Docs/exercise-audit.md, section A): combinations the
+/// gates used to allow that aren't lifts anyone does. Each must stay
+/// unspellable — and where a fix chose which key survives, that it did.
+struct ExerciseAuditTests {
+
+    private func lift(_ id: String) -> Movement { MovementCatalog.movement(id: id)! }
+
+    /// Every name the configurator can reach, tempo included.
+    private func names(_ id: String) -> Set<String> {
+        let movement = lift(id)
+        let requests = movement.axes.reduce([[AxisKind: String]()]) { partials, axis in
+            partials.flatMap { partial in
+                axis.choices.map { partial.merging([axis.kind: $0.id]) { _, new in new } }
+            }
+        }
+        return Set(requests.map { movement.variant($0).name })
+    }
+
+    @Test func goneFromThePicker() {
+        let gone: [String: [String]] = [
+            "cable-crunch":      ["Timed Cable Crunch"],
+            "cable-woodchopper": ["Timed Cable Woodchopper"],
+            "side-bend":         ["Timed Dumbbell Side Bend", "Timed Cable Side Bend"],
+            "sit-up":            ["Timed Sit-Up", "Timed Decline Sit-Up"],
+            "crunch":            ["Timed Machine Crunch"],
+            "hanging-leg-raise": ["Timed Toes-to-Bar"],
+            "squat":             ["Overhead Squat", "Front Plié Squat", "Zercher Plié Squat",
+                                  "Front Plié Smith Machine Squat", "Plié Squat", "Plié Hack Squat",
+                                  "Plié Belt Squat", "Plié Pendulum Squat"],
+            "leg-press":         ["Single-Leg Wide-Stance Leg Press", "Single-Leg Plié Leg Press",
+                                  "Single-Leg Narrow-Stance Vertical Leg Press"],
+            "leg-curl":          ["Single-Leg Standing Leg Curl"],
+            "lateral-raise":     ["Single-Arm Leaning Cable Lateral Raise"],
+            "overhead-tricep-extension": [
+                "Single-Arm Cable Overhead Tricep Extension (Straight Bar)",
+                "Single-Arm Seated Cable Overhead Tricep Extension (Straight Bar)"],
+            "wrist-curl":        ["Standing Dumbbell Reverse Wrist Curl",
+                                  "Standing Barbell Reverse Wrist Curl"],
+            "lat-pulldown":      ["Wide-Grip Lat Pulldown (Underhand)",
+                                  "Wide-Grip Lat Pulldown (Underhand, Straight Bar)",
+                                  "Close-Grip Lat Pulldown (Behind the Neck)",
+                                  "Close-Grip Lat Pulldown (Straight Bar, Behind the Neck)"],
+            "seated-cable-row":  ["Wide-Grip Seated Cable Row (Underhand)",
+                                  "Machine Seated Cable Row"],
+            "bent-over-row":     ["Machine Bent-Over Row", "Chest-Supported Machine Bent-Over Row",
+                                  "Landmine Bent-Over Row", "Single-Arm Landmine Bent-Over Row"],
+        ]
+        for (id, banned) in gone {
+            let reachable = names(id)
+            for name in banned {
+                #expect(!reachable.contains(name), "\(id) still offers \(name)")
+            }
+        }
+    }
+
+    /// Where an impossible combination was hidden, people logging it were
+    /// doing the real lift — so the real lift keeps that key.
+    @Test func keysThatSurvive() {
+        #expect(lift("leg-curl").variant([.angle: "standing"]).id == "leg-curl|angle=standing")
+        #expect(lift("leg-curl").variant([.angle: "standing"]).name == "Standing Leg Curl")
+
+        let leaning = lift("lateral-raise").variant([.equipment: "cable", .angle: "leaning"])
+        #expect(leaning.id == "lateral-raise|angle=leaning|equipment=cable")
+        #expect(leaning.name == "Leaning Cable Lateral Raise")
+        #expect(lift("lateral-raise").variant([.angle: "leaning"]).name
+                == "Leaning Dumbbell Lateral Raise")
+
+        let cableFly = lift("rear-delt-fly").variant([.equipment: "cable"])
+        #expect(cableFly.id == "rear-delt-fly|equipment=cable")
+        #expect(cableFly.name == "Cable Rear Delt Fly")
+
+        let meadows = lift("bent-over-row").variant([.equipment: "landmine"])
+        #expect(meadows.id == "bent-over-row|equipment=landmine|laterality=single")
+        #expect(meadows.name == "Single-Arm Meadows Row")
+
+        #expect(lift("seated-cable-row").variant([.equipment: "machine"]).name == "Seated Machine Row")
+        #expect(lift("overhead-tricep-extension")
+                    .variant([.equipment: "cable", .laterality: "single", .attachment: "d-handle"]).name
+                == "Single-Arm Cable Overhead Tricep Extension (D-Handle)")
+    }
+
+    // Section B: muscles that do the work but weren't credited for it.
+
+    @Test func everyDeadliftIsAGluteLiftToo() {
+        for request: [AxisKind: String] in [[:], [.stance: "sumo"], [.range: "rack"],
+                                            [.equipment: "trap-bar"]] {
+            let pull = lift("deadlift").variant(request)
+            #expect(pull.fullCredit == [.hamstrings, .glutes], "\(pull.name)")
+            #expect(!pull.secondary.contains(.glutes), "counted once, as a whole set")
+        }
+    }
+
+    @Test func goodMorningCreditsHamstringsInFull() {
+        let gm = lift("good-morning").defaultVariant
+        #expect(gm.primary == .lowerBack, "still filed where people look for it")
+        #expect(gm.fullCredit == [.lowerBack, .hamstrings])
+        #expect(gm.secondary == [.glutes])
+    }
+
+    @Test func optionsThatHandTheLiftToAnotherMuscle() {
+        let reverse = lift("biceps-curl").variant([.grip: "pronated"])
+        #expect(reverse.fullCredit == [.biceps, .forearms])
+
+        #expect(lift("dips").variant([.equipment: "machine"]).fullCredit == [.chest, .triceps])
+        #expect(lift("dips").defaultVariant.fullCredit == [.chest], "bar dips lean in")
+
+        // Every deep single-leg knee bend works the adductors — lateral most.
+        #expect(lift("lunge").variant([.stance: "lateral"]).secondary.contains(.adductors))
+        #expect(lift("lunge").defaultVariant.secondary.contains(.adductors))
+    }
+}
+
+/// Sections C–F of the audit: trims, renames, credit touch-ups, additions.
+struct ExerciseAuditFollowUpTests {
+
+    private func lift(_ id: String) -> Movement { MovementCatalog.movement(id: id)! }
+
+    /// A rename must not move the key, or the history behind the old name is
+    /// orphaned. Each of these was logged under exactly this id before.
+    @Test func renamesKeepTheirKeys() {
+        let renamed: [(String, [AxisKind: String], String, String)] = [
+            ("calf-raise", [.equipment: "leg-press"], "calf-raise|equipment=leg-press",
+             "Leg Press Calf Raise"),
+            ("calf-raise", [.equipment: "smith"], "calf-raise|equipment=smith",
+             "Smith Machine Calf Raise"),
+            ("bench-press", [.equipment: "machine"], "bench-press|equipment=machine",
+             "Machine Chest Press"),
+            ("cable-crossover", [.position: "high"], "cable-crossover|position=high",
+             "High-to-Low Cable Crossover"),
+            ("hanging-leg-raise", [.equipment: "captains-chair", .range: "bent"],
+             "hanging-leg-raise|equipment=captains-chair|range=bent", "Captain's Chair Knee Raise"),
+            ("wrist-curl", [.angle: "standing", .equipment: "barbell"],
+             "wrist-curl|angle=standing|equipment=barbell", "Behind-the-Back Barbell Wrist Curl"),
+            ("bent-over-row", [.angle: "chest-supported", .equipment: "dumbbell"],
+             "bent-over-row|angle=chest-supported|equipment=dumbbell", "Chest-Supported Dumbbell Row"),
+            ("overhead-press", [.angle: "seated"], "overhead-press|angle=seated",
+             "Seated Barbell Overhead Press"),
+            ("cable-kickback", [:], "cable-kickback", "Cable Glute Kickback"),
+            ("biceps-curl", [.equipment: "machine"], "biceps-curl|equipment=machine",
+             "Machine Bicep Curl"),
+            ("tricep-kickback", [.equipment: "cable"], "tricep-kickback|equipment=cable",
+             "Cable Tricep Kickback"),
+            ("seated-cable-row", [.attachment: "lat-bar", .grip: "pronated"],
+             "seated-cable-row|attachment=lat-bar|grip=pronated|width=wide",
+             "Wide-Grip Seated Cable Row (Overhand)"),
+        ]
+        for (id, request, key, name) in renamed {
+            let variant = lift(id).variant(request)
+            #expect(variant.id == key, "\(name)")
+            #expect(variant.name == name)
+        }
+    }
+
+    @Test func aRenameReachesHistory() {
+        var old = MovementCatalog.calfRaise.variant([.equipment: "leg-press"])
+        old = Variant(id: old.id, movementID: old.movementID, name: "Standing Leg Press Calf Raise",
+                      primary: old.primary, coPrimary: old.coPrimary, secondary: old.secondary,
+                      loading: old.loading,
+                      selections: old.selections + [AxisSelection(axis: .angle, choice: "standing")])
+        #expect(old.withCatalogName.name == "Leg Press Calf Raise")
+        #expect(old.withCatalogName.id == old.id)
+
+        // Gated off since: it resolves to a different key, so it keeps its name.
+        let gone = Variant(id: "squat|position=overhead", movementID: "squat", name: "Overhead Squat",
+                           primary: .quads, coPrimary: [], secondary: [], loading: .external,
+                           selections: [AxisSelection(axis: .position, choice: "overhead")])
+        #expect(gone.withCatalogName.name == "Overhead Squat")
+    }
+
+    @Test func newLifts() {
+        let added: [(String, [AxisKind: String], String, LoadStyle)] = [
+            ("calf-raise", [.equipment: "bodyweight"], "Bodyweight Calf Raise", .bodyweight),
+            ("dips", [.angle: "upright"], "Tricep Dip", .bodyweight),
+            ("biceps-curl", [.equipment: "cable", .angle: "bayesian"], "Bayesian Cable Bicep Curl", .external),
+            ("lying-leg-raise", [.range: "bent"], "Reverse Crunch", .bodyweight),
+            ("bicycle-crunch", [:], "Bicycle Crunch", .bodyweight),
+            ("lunge", [.stance: "split", .equipment: "dumbbell"], "Dumbbell Split Squat", .external),
+            ("squat", [.equipment: "dumbbell", .position: "hanging"], "Dumbbell Squat", .external),
+            ("back-extension", [.angle: "machine"], "Machine Back Extension", .external),
+            ("leg-curl", [.equipment: "cable"], "Standing Cable Leg Curl", .external),
+            ("leg-curl", [.equipment: "dumbbell"], "Lying Dumbbell Leg Curl", .external),
+            ("rear-delt-row", [:], "Dumbbell Rear Delt Row", .external),
+            ("bent-over-row", [.angle: "pendlay"], "Pendlay Row", .external),
+            ("lat-pulldown", [.grip: "neutral", .attachment: "wide-neutral"],
+             "Wide-Grip Lat Pulldown (Neutral-Grip)", .external),
+            ("high-row", [:], "Machine High Row", .external),
+            ("bench-press", [.grip: "supinated"], "Reverse-Grip Bench Press", .external),
+            ("hip-thrust", [.laterality: "b-stance"], "B-Stance Hip Thrust", .external),
+            ("hip-thrust", [.equipment: "bodyweight"], "Bodyweight Hip Thrust", .bodyweight),
+            ("shrug", [.equipment: "dumbbell", .angle: "incline"], "Incline Dumbbell Shrug", .external),
+            ("overhead-tricep-extension", [.equipment: "machine"], "Machine Tricep Extension", .external),
+            ("jm-press", [:], "JM Press", .external),
+        ]
+        for (id, request, name, loading) in added {
+            let variant = lift(id).variant(request)
+            #expect(variant.name == name)
+            #expect(variant.loading == loading, "\(name)")
+        }
+        #expect(lift("dips").variant([.angle: "upright"]).fullCredit == [.chest, .triceps])
+        #expect(lift("lying-leg-raise").variant([.range: "bent", .measure: "timed"]).loading == .bodyweight,
+                "a reverse crunch is never held")
+        #expect(lift("bicycle-crunch").axis(.measure) == nil)
+    }
+
+    @Test func creditTouchUps() {
+        #expect(!lift("hanging-leg-raise").variant([.equipment: "captains-chair"]).secondary.contains(.forearms))
+        #expect(lift("hanging-leg-raise").defaultVariant.secondary.contains(.forearms))
+        #expect(!lift("squat").variant([.equipment: "belt"]).secondary.contains(.core))
+        #expect(lift("squat").defaultVariant.secondary.contains(.core))
+        #expect(!lift("deadlift").variant([.range: "rack"]).secondary.contains(.quads))
+        #expect(lift("deadlift").defaultVariant.secondary.contains(.quads))
+        #expect(lift("farmers-carry").variant([.laterality: "single"]).fullCredit == [.forearms, .core])
+        #expect(lift("pullover").defaultVariant.fullCredit == [.lats, .chest], "primary first")
+        #expect(lift("pullover").variant([.equipment: "cable"]).fullCredit == [.lats])
+        #expect(lift("hip-abduction").defaultVariant.secondary == [.glutes])
+        #expect(lift("hip-abduction").axis(.equipment)?.choices.map(\.id) == ["machine", "cable"])
     }
 }
 

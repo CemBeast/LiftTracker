@@ -70,7 +70,7 @@ enum AxisKind: String, Codable, Hashable, CaseIterable {
     case tempo
     /// Whether sets are counted in reps or timed — a timed Russian twist is
     /// 45 seconds of them, not a count. Never authored either:
-    /// `Movement.addingTiming()` appends it to every core lift.
+    /// `Movement.addingTiming()` appends it to bodyweight core lifts.
     case measure
 }
 
@@ -183,10 +183,15 @@ struct Choice: Identifiable, Codable, Hashable {
     /// primary — a plié stance turns a squat into an adductor lift as much as
     /// a quad one, so those sets count whole, not half.
     var promotesMuscles: [MuscleGroup] = []
+    /// A phrase this option swaps in the finished name, for the few names that
+    /// prefixes and suffixes can't spell: a captain's chair isn't "hanging",
+    /// and a chest-supported row isn't "bent-over". Applied last, after every
+    /// other option has had its say, and only if the phrase is there.
+    var rewrite: Rewrite?
 
     init(_ id: String, _ label: String, naming: Naming? = nil, gates: [Gate] = [],
          loading: LoadStyle? = nil, addsMuscles: [MuscleGroup] = [],
-         promotesMuscles: [MuscleGroup] = []) {
+         promotesMuscles: [MuscleGroup] = [], rewrite: Rewrite? = nil) {
         self.id = id
         self.label = label
         self.naming = naming
@@ -194,6 +199,18 @@ struct Choice: Identifiable, Codable, Hashable {
         self.loading = loading
         self.addsMuscles = addsMuscles
         self.promotesMuscles = promotesMuscles
+        self.rewrite = rewrite
+    }
+}
+
+/// Replace `find` with `replace` in a variant's name. See `Choice.rewrite`.
+struct Rewrite: Codable, Hashable {
+    let find: String
+    let replace: String
+
+    init(_ find: String, _ replace: String) {
+        self.find = find
+        self.replace = replace
     }
 }
 
@@ -215,12 +232,21 @@ struct Movement: Identifiable, Codable, Hashable {
     let id: String
     var name: String
     var primary: MuscleGroup
+    /// Worked as fully as `primary` in every variant — a deadlift is as much a
+    /// glute lift as a hamstring one. Options can promote more on top
+    /// (`Choice.promotesMuscles`); this is for when the movement itself does.
+    /// Optional so `exercises.json` written before it existed still decodes.
+    var coPrimary: [MuscleGroup]? = nil
     /// Also worked, but not the reason you're doing it. Feeds Avatar scoring.
     var secondary: [MuscleGroup] = []
     /// Default shape of a set; an option may override it.
     var loading: LoadStyle = .external
     /// Declared in gate order — a gate may only look at an axis above it.
     var axes: [Axis] = []
+    /// Core lifts only: an exception to the rule for where `addingTiming`
+    /// offers Timed. `nil` — almost every lift — leaves it to the rule.
+    /// Optional so `exercises.json` written before it existed still decodes.
+    var holds: Holds? = nil
     /// User-created movements live in the same list and behave identically;
     /// this only controls whether they can be edited or deleted.
     var isCustom: Bool = false
@@ -311,13 +337,15 @@ extension Movement {
             return axis.choices.first { $0.id == id }
         }
 
+        let alsoFull = Self.promoted(coPrimary ?? [], adding: picked, past: primary)
+
         return Variant(
             id: Self.key(movementID: id, selections: selections, axes: axes),
             movementID: id,
             name: Self.name(base: name, picked: picked),
             primary: primary,
-            coPrimary: Self.promoted(picked, past: primary),
-            secondary: Self.muscles(secondary, adding: picked, past: primary),
+            coPrimary: alsoFull,
+            secondary: Self.muscles(secondary, adding: picked, full: [primary] + alsoFull),
             // Last override wins; in practice at most one option touches loading.
             loading: picked.compactMap(\.loading).last ?? loading,
             selections: selections
@@ -377,6 +405,10 @@ extension Movement {
             stem += " (" + suffixes.joined(separator: ", ") + ")"
         }
 
+        for rewrite in picked.compactMap(\.rewrite) {
+            stem = stem.replacingOccurrences(of: rewrite.find, with: rewrite.replace)
+        }
+
         return stem
     }
 
@@ -385,15 +417,16 @@ extension Movement {
     /// same set never list it differently. A muscle an option promotes to full
     /// credit leaves this list — it's counted once, as a whole set.
     private static func muscles(_ base: [MuscleGroup], adding picked: [Choice],
-                                past primary: MuscleGroup) -> [MuscleGroup] {
-        let full = Set(promoted(picked, past: primary) + [primary])
+                                full: [MuscleGroup]) -> [MuscleGroup] {
         let all = Set(base + picked.flatMap(\.addsMuscles)).subtracting(full)
         return MuscleGroup.allCases.filter(all.contains)
     }
 
-    /// Muscles the options promote to full credit, beyond the primary itself.
-    private static func promoted(_ picked: [Choice], past primary: MuscleGroup) -> [MuscleGroup] {
-        let all = Set(picked.flatMap(\.promotesMuscles)).subtracting([primary])
+    /// Full-credit muscles beyond the primary: the movement's own co-primaries
+    /// plus whatever the options promote.
+    private static func promoted(_ base: [MuscleGroup], adding picked: [Choice],
+                                 past primary: MuscleGroup) -> [MuscleGroup] {
+        let all = Set(base + picked.flatMap(\.promotesMuscles)).subtracting([primary])
         return MuscleGroup.allCases.filter(all.contains)
     }
 }
@@ -402,14 +435,19 @@ extension Movement {
 
 extension Movement {
 
-    /// The movement with a Reps / Timed axis on the end, if it's a core lift
-    /// counted in reps.
+    /// The movement with a Reps / Timed axis on the end, if it's a bodyweight
+    /// core lift counted in reps.
     ///
-    /// A lot of core work is done for time — 45 seconds of Russian twists —
-    /// so every core lift gets the option, generated like tempo so the next
-    /// core lift added gets it too. "Timed" switches the set to seconds,
-    /// keeping its weight field: a timed cable crunch logs `45 lb · 30 sec`.
+    /// A lot of bodyweight core work is done for time — a knee-raise hold, 45
+    /// seconds of Russian twists — so those lifts get the option, generated
+    /// like tempo so the next one added gets it too. "Timed" switches the set
+    /// to seconds, keeping its belt field: a weighted hold logs `10 lb · 30 sec`.
     /// It's its own variant, so time never lands in a rep history.
+    ///
+    /// Loaded core lifts (cable crunch, woodchopper, side bend) don't get it:
+    /// they're dynamic, and nobody holds one still against a stack. `holds`
+    /// covers the exceptions either way — a machine crunch inside the crunch
+    /// movement, and rep-only lifts like the sit-up and toes-to-bar.
     ///
     /// Already-timed lifts (plank) are left alone, and so is history: Reps is
     /// the default and stays out of the key.
@@ -417,15 +455,30 @@ extension Movement {
     /// Must run before `addingTempo`, which needs to see that a timed set
     /// can't be paced.
     func addingTiming() -> Movement {
-        guard primary == .core, loading != .timed, axis(.measure) == nil else { return self }
+        guard primary == .core, loading == .bodyweight, axis(.measure) == nil else { return self }
+
+        let gates: [Gate]
+        switch holds {
+        case nil:               gates = []
+        case .never:            return self
+        case .only(let only):   gates = only
+        }
 
         var timed = self
         timed.axes.append(Axis(.measure, [
             Choice("reps",  "Reps"),
-            Choice("timed", "Timed", naming: .measure("Timed"), loading: .timed),
+            Choice("timed", "Timed", naming: .measure("Timed"), gates: gates, loading: .timed),
         ]))
         return timed
     }
+}
+
+/// Where a core lift may be held for time, when the default rule is wrong.
+enum Holds: Codable, Hashable {
+    /// Reps only: a sit-up "for time" means reps in a minute, not a hold.
+    case never
+    /// Timed only where these hold — the bodyweight crunch, not the machine.
+    case only([Gate])
 }
 
 // MARK: - Tempo
@@ -555,6 +608,43 @@ extension Variant {
         secondary = try c.decode([MuscleGroup].self, forKey: .secondary)
         loading = try c.decode(LoadStyle.self, forKey: .loading)
         selections = try c.decode([AxisSelection].self, forKey: .selections)
+    }
+}
+
+// MARK: - Catalog renames
+
+extension Variant {
+
+    /// This snapshot under the name the catalog gives it today — so a lift the
+    /// catalog has since renamed ("Machine Bench Press" → "Machine Chest
+    /// Press") reads the same in old sessions as in new ones.
+    ///
+    /// Only the name moves, and only when the catalog still resolves these
+    /// exact selections to this exact key. Muscles and loading stay frozen,
+    /// like the rest of the snapshot; a combination the catalog has since
+    /// gated off resolves elsewhere, fails the key check, and keeps the name
+    /// it was logged under. Custom lifts aren't in the catalog and are
+    /// renamed by `updateCustomMovement` instead.
+    var withCatalogName: Variant {
+        guard let movement = MovementCatalog.movement(id: movementID) else { return self }
+        let requested = Dictionary(selections.map { ($0.axis, $0.choice) },
+                                   uniquingKeysWith: { _, last in last })
+        let current = movement.variant(requested)
+        guard current.id == id, current.name != name else { return self }
+        return Variant(id: id, movementID: movementID, name: current.name, primary: primary,
+                       coPrimary: coPrimary, secondary: secondary, loading: loading,
+                       selections: selections)
+    }
+}
+
+extension Workout {
+    /// Every entry under its current catalog name. See `Variant.withCatalogName`.
+    var withCatalogNames: Workout {
+        var renamed = self
+        for i in renamed.entries.indices {
+            renamed.entries[i].exercise = renamed.entries[i].exercise.withCatalogName
+        }
+        return renamed
     }
 }
 

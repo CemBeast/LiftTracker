@@ -80,9 +80,12 @@ import Observation
 
     init() {
         // nil means no file yet (first launch) — that's just an empty history
-        workouts = JSONStore.load([Workout].self, from: Self.historyFilename) ?? []
+        // Lifts the catalog has renamed since read under their new names. Only
+        // in memory: the next save writes it, and until then nothing differs.
+        workouts = (JSONStore.load([Workout].self, from: Self.historyFilename) ?? [])
+            .map(\.withCatalogNames)
         // a session left over from a crash or a force-quit
-        activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)
+        activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)?.withCatalogNames
         // no file yet means the user has never touched the list — seed it
         splits = Self.migratedSplits(
             JSONStore.load([Split].self, from: Self.splitsFilename)) ?? Split.builtIns
@@ -107,7 +110,8 @@ import Observation
             photoStore.sweep(keeping: measurements.reduce(into: []) { $0.formUnion($1.photoFilenames) })
         }
         profile = JSONStore.load(BodyProfile.self, from: Self.profileFilename) ?? BodyProfile()
-        templates = JSONStore.load([WorkoutTemplate].self, from: Self.templatesFilename) ?? []
+        templates = (JSONStore.load([WorkoutTemplate].self, from: Self.templatesFilename) ?? [])
+            .map(\.withCatalogNames)
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A

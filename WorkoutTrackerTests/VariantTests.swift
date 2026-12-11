@@ -79,15 +79,15 @@ struct VariantTests {
 
     // MARK: - Gating and cascade
 
-    @Test func ropeRequiresANeutralGrip() {
+    @Test func vBarRequiresANeutralGrip() {
         let movement = MovementCatalog.latPulldown
 
-        let neutral = movement.resolve([.grip: "neutral", .attachment: "rope"])
-        #expect(neutral[.attachment] == "rope")
+        let neutral = movement.resolve([.grip: "neutral", .attachment: "v-bar"])
+        #expect(neutral[.attachment] == "v-bar")
 
-        // Switching the grip out from under it cascades: a rope can't be held
+        // Switching the grip out from under it cascades: a V-bar can't be held
         // overhand, so the attachment falls back to the first legal option.
-        let overhand = movement.resolve([.grip: "pronated", .attachment: "rope"])
+        let overhand = movement.resolve([.grip: "pronated", .attachment: "v-bar"])
         #expect(overhand[.attachment] == "lat-bar")
     }
 

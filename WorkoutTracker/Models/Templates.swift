@@ -96,6 +96,18 @@ struct WorkoutTemplate: Identifiable, Codable, Equatable {
     var stamp: TemplateStamp {
         TemplateStamp(id: id, name: name, exerciseIDs: exercises.map(\.exercise.id))
     }
+
+    /// Its lifts under their current catalog names (`Variant.withCatalogName`).
+    /// Not an edit: names are labels, and every key — what the lock protects —
+    /// comes out exactly as it went in.
+    var withCatalogNames: WorkoutTemplate {
+        WorkoutTemplate(id: id, name: name, split: split, exercises: exercises.map { row in
+            var renamed = TemplateExercise(exercise: row.exercise.withCatalogName,
+                                           sets: row.sets, target: row.target)
+            renamed.id = row.id
+            return renamed
+        })
+    }
 }
 
 /// The template a session was started from, copied into the `Workout`.
