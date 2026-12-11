@@ -48,6 +48,10 @@ import Observation
     /// `saveMeasurement` / `deleteMeasurement` so every change is saved.
     private(set) var measurements: [MeasurementEntry] = []
 
+    /// The JPEGs behind `MeasurementEntry.photos`. Kept in step with the
+    /// entries by `saveMeasurement` / `deleteMeasurement`.
+    let photoStore = PhotoStore.shared
+
     /// Sex and height — what the body-fat estimate needs besides the tape.
     private(set) var profile = BodyProfile()
 
@@ -91,9 +95,17 @@ import Observation
         // Sets'. Drop the orphaned file from builds that wrote it.
         JSONStore.remove("weekly-goals-order.json")
         goals = JSONStore.load(Goals.self, from: Self.goalsFilename) ?? Goals()
-        measurements = (JSONStore.load([MeasurementEntry].self, from: Self.measurementsFilename) ?? [])
+        let savedMeasurements = JSONStore.load([MeasurementEntry].self, from: Self.measurementsFilename)
+        measurements = (savedMeasurements ?? [])
             .filter { !$0.isEmpty }
             .sorted { $0.date < $1.date }
+        // Only sweep against a file that actually read. A measurements.json
+        // that exists but failed to decode would otherwise look like "no
+        // entries" and take every photo with it.
+        let measurementsFile = URL.documentsDirectory.appending(path: Self.measurementsFilename)
+        if savedMeasurements != nil || !FileManager.default.fileExists(atPath: measurementsFile.path) {
+            photoStore.sweep(keeping: measurements.reduce(into: []) { $0.formUnion($1.photoFilenames) })
+        }
         profile = JSONStore.load(BodyProfile.self, from: Self.profileFilename) ?? BodyProfile()
         templates = JSONStore.load([WorkoutTemplate].self, from: Self.templatesFilename) ?? []
     }
@@ -210,6 +222,10 @@ import Observation
     /// Adds the entry, or replaces the one with its id. An entry with every
     /// field cleared is deleted — an empty sitting has nothing to chart.
     func saveMeasurement(_ entry: MeasurementEntry) {
+        // Files first: if the app dies before the JSON write, the launch
+        // sweep removes what nothing references; the other order could leave
+        // an entry pointing at a file still in tmp.
+        photoStore.commit(entry, replacing: measurements.first { $0.id == entry.id })
         measurements.removeAll { $0.id == entry.id }
         if !entry.isEmpty {
             // Re-sorted every time: editing an entry's date can move it.
@@ -220,6 +236,7 @@ import Observation
     }
 
     func deleteMeasurement(id: MeasurementEntry.ID) {
+        if let entry = measurements.first(where: { $0.id == id }) { photoStore.delete(entry) }
         measurements.removeAll { $0.id == id }
         JSONStore.save(measurements, to: Self.measurementsFilename)
     }
