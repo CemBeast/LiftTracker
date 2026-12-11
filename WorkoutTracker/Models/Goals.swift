@@ -28,6 +28,9 @@ struct Goals: Codable, Equatable {
     /// Body goals. `nil` = no goal; there's no sensible default weight.
     private(set) var bodyWeight: BodyTarget?
     private(set) var bodyFat: BodyTarget?
+    /// Every diet switch, oldest first. Append-only from the UI — see
+    /// `switchDiet` and `DietPhase.swift`.
+    private(set) var dietSwitches: [DietSwitch] = []
 
     init() {}
 
@@ -75,7 +78,7 @@ struct Goals: Codable, Equatable {
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
-        case weeklySets, weeklyCardioMinutes, bodyWeight, bodyFat
+        case weeklySets, weeklyCardioMinutes, bodyWeight, bodyFat, dietSwitches
     }
 
     init(from decoder: Decoder) throws {
@@ -93,6 +96,19 @@ struct Goals: Codable, Equatable {
             .flatMap { $0 }.flatMap { MeasurementSite.weight.validRange.contains($0.target) ? $0 : nil }
         bodyFat = (try? c.decodeIfPresent(BodyTarget.self, forKey: .bodyFat))
             .flatMap { $0 }.flatMap { MeasurementSite.bodyFat.validRange.contains($0.target) ? $0 : nil }
+        // Element by element, so a switch this build can't read (a diet
+        // added in a later version) costs only itself, not the whole history.
+        dietSwitches = ((try? c.decodeIfPresent([LossyDietSwitch].self, forKey: .dietSwitches)) ?? nil)?
+            .compactMap(\.value)
+            .sorted { $0.date < $1.date } ?? []
+    }
+
+    /// Decodes to `nil` instead of throwing.
+    private struct LossyDietSwitch: Decodable {
+        let value: DietSwitch?
+        init(from decoder: Decoder) throws {
+            value = try? DietSwitch(from: decoder)
+        }
     }
 }
 
@@ -153,4 +169,38 @@ enum GoalFieldText {
 private extension Character {
     /// `isNumber` would also let through other scripts' digits and "½".
     var isASCIIDigit: Bool { isASCII && isNumber }
+}
+
+// MARK: - Diet
+
+extension Goals {
+
+    var dietTimeline: DietTimeline { DietTimeline(dietSwitches) }
+
+    func dietChange(to diet: Diet, now: Date = .now, calendar: Calendar = .current) -> DietChange {
+        let timeline = dietTimeline
+        guard let current = timeline.current else { return .start }
+        if current.diet == diet { return .unchanged }
+        if calendar.isDate(current.date, inSameDayAs: now) { return .replaceToday }
+        return .switchFrom(current.diet, days: timeline.dayCount(now: now, calendar: calendar) ?? 1)
+    }
+
+    /// Records the switch. A second switch the same day replaces the first —
+    /// a confirmed misclick is still fixable that day — and replacing it with
+    /// the diet before it removes it, so the old streak carries on.
+    mutating func switchDiet(to diet: Diet, now: Date = .now, calendar: Calendar = .current) {
+        var switches = dietTimeline.switches
+        switch dietChange(to: diet, now: now, calendar: calendar) {
+        case .unchanged:
+            return
+        case .start, .switchFrom:
+            switches.append(DietSwitch(diet: diet, date: now))
+        case .replaceToday:
+            let last = switches.removeLast()
+            if switches.last?.diet != diet {
+                switches.append(DietSwitch(diet: diet, date: last.date))
+            }
+        }
+        dietSwitches = switches
+    }
 }
