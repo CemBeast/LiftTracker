@@ -130,6 +130,61 @@ struct DietPhaseTests {
         #expect(t.filter(sessions, .maintain, calendar: calendar).isEmpty)
     }
 
+    // MARK: - Photo compare presets
+
+    private func photo(_ date: Date, _ poses: [PhotoPose] = [.front]) -> MeasurementEntry {
+        var e = MeasurementEntry(date: date, values: [:])
+        for pose in poses { e.setPhoto("\(UUID().uuidString).jpg", for: pose) }
+        return e
+    }
+
+    private func presets(_ entries: [MeasurementEntry], _ steps: [(Diet, Date)],
+                         pose: PhotoPose = .front) -> [ComparePreset] {
+        entries.comparePresets(pose, timeline: goals(steps).dietTimeline, calendar: calendar)
+    }
+
+    @Test func presetsForCutThenBulk() {
+        let e = [photo(date(3, 2)), photo(date(4, 1)), photo(date(5, 30)),
+                 photo(date(6, 2)), photo(date(7, 1))]
+        let p = presets(e, [(.cut, date(3, 1)), (.bulk, date(6, 1))])
+        #expect(p.map(\.title) == ["THIS BULK", "LAST CUT", "CUT END → BULK"])
+        #expect(p[0].first == e[3].id && p[0].second == e[4].id)
+        #expect(p[1].first == e[0].id && p[1].second == e[2].id)
+        #expect(p[2].first == e[2].id && p[2].second == e[4].id)
+    }
+
+    @Test func presetSkipsPeriodWithOnePhoto() {
+        let e = [photo(date(3, 2)), photo(date(5, 30)), photo(date(6, 2))]
+        let p = presets(e, [(.cut, date(3, 1)), (.bulk, date(6, 1))])
+        #expect(p.map(\.title) == ["LAST CUT", "CUT END → BULK"])
+    }
+
+    /// A photo before the cut began isn't the cut's start.
+    @Test func presetIgnoresPhotosOutsidePeriod() {
+        let e = [photo(date(2, 1)), photo(date(3, 2)), photo(date(5, 30))]
+        let p = presets(e, [(.cut, date(3, 1))])
+        #expect(p.map(\.title) == ["THIS CUT"])
+        #expect(p[0].first == e[1].id)
+    }
+
+    @Test func presetsNeedThePose() {
+        let e = [photo(date(3, 2)), photo(date(5, 30))]
+        #expect(presets(e, [(.cut, date(3, 1))], pose: .side).isEmpty)
+    }
+
+    /// Cut, bulk, cut again: this cut can be set against the last one.
+    @Test func presetsOfferTheOlderSameDiet() {
+        let e = [photo(date(1, 2)), photo(date(2, 20)), photo(date(3, 2)), photo(date(5, 30)),
+                 photo(date(6, 2)), photo(date(7, 1))]
+        let p = presets(e, [(.cut, date(1, 1)), (.bulk, date(3, 1)), (.cut, date(6, 1))])
+        #expect(p.map(\.title) == ["THIS CUT", "LAST BULK", "BULK END → CUT", "LAST CUT"])
+        #expect(p[3].first == e[0].id && p[3].second == e[1].id)
+    }
+
+    @Test func noTimelineNoPresets() {
+        #expect(presets([photo(date(3, 2)), photo(date(5, 30))], []).isEmpty)
+    }
+
     // MARK: - Decoding
 
     @Test func decodesOldGoalsWithoutDiet() throws {

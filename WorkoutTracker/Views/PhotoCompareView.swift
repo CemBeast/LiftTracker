@@ -47,6 +47,7 @@ struct PhotoCompareView: View {
         ScrollView {
             VStack(spacing: BP.Space.lg) {
                 BPSegmented(options: PhotoPose.allCases.map { ($0, $0.title) }, selection: $pose)
+                presetRow
                 if let pair {
                     columns(pair.0, pair.1)
                     summary(pair.0, pair.1)
@@ -76,6 +77,28 @@ struct PhotoCompareView: View {
         .fullScreenCover(item: $viewing) { PhotoViewer(filename: $0.filename, title: $0.title) }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: - Diet presets
+
+    /// One-tap pairs from the diet timeline (`comparePresets`). The one
+    /// matching what's on screen is lit. Hidden until a diet is set and a
+    /// pair resolves for this pose.
+    @ViewBuilder
+    private var presetRow: some View {
+        let presets = vm.measurements.comparePresets(pose, timeline: vm.goals.dietTimeline)
+        if !presets.isEmpty {
+            BPFlow(spacing: BP.Space.sm) {
+                ForEach(presets) { preset in
+                    BPChip(label: preset.title,
+                           isActive: pair.map { $0.0.id == preset.first && $0.1.id == preset.second } ?? false) {
+                        firstID = preset.first
+                        secondID = preset.second
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     // MARK: - Columns
