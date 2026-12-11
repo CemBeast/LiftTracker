@@ -33,6 +33,15 @@ final class CameraSession: NSObject {
     enum Failure: Error { case noData, busy }
 
     func start() async {
+        // No camera at all (the simulator) is a different problem from a
+        // refused permission, and asking for access first would say the wrong one.
+        let hasCamera = [.back, .front].contains { (p: AVCaptureDevice.Position) in
+            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: p) != nil
+        }
+        guard hasCamera else {
+            state = .unavailable
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             break
