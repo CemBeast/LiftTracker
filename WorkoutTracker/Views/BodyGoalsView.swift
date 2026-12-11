@@ -18,11 +18,15 @@ struct BodyGoalsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let sites: [MeasurementSite] = [.weight, .bodyFat]
+    /// The diet tapped, waiting on the confirmation.
+    @State private var pendingDiet: Diet?
+    @State private var confirmingDiet = false
     private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BP.Space.lg) {
+                dietPanel
                 VStack(spacing: BP.Space.sm) {
                     captions
                     ForEach(sites) { site in row(site) }
@@ -35,11 +39,82 @@ struct BodyGoalsView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            BPHeader(title: "Body Goals", subtitle: "Weight and body fat vs your latest entry",
+            BPHeader(title: "Body Goals", subtitle: "Diet, weight and body fat",
                      onBack: { dismiss() })
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
+        .bpConfirm(dietDialog.title,
+                   message: dietDialog.message,
+                   confirm: dietDialog.confirm,
+                   destructive: false,
+                   isPresented: $confirmingDiet) { [pendingDiet] in
+            if let pendingDiet { vm.switchDiet(to: pendingDiet) }
+        }
+    }
+
+    // MARK: - Diet
+
+    /// `CUT · DAY 23   SINCE NOV 17` over the four choices. Tapping one
+    /// never switches straight away: it asks first, so a misclick can't
+    /// rewrite history (there's no editing dates afterwards).
+    private var dietPanel: some View {
+        let timeline = vm.goals.dietTimeline
+        // The picker only ever shows what's saved; its setter just asks.
+        let selection = Binding<Diet?>(
+            get: { timeline.current?.diet },
+            set: { picked in
+                guard let picked, vm.goals.dietChange(to: picked) != .unchanged else { return }
+                pendingDiet = picked
+                confirmingDiet = true
+            })
+
+        return VStack(alignment: .leading, spacing: BP.Space.sm) {
+            Text("Diet").bpLabel()
+            HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
+                if let current = timeline.current, let days = timeline.dayCount() {
+                    Text("\(current.diet.stamp) · DAY \(days)")
+                        .font(BP.Font.heading)
+                        .foregroundStyle(BP.Color.accent)
+                    Spacer(minLength: BP.Space.sm)
+                    Text("Since \(current.date.formatted(.dateTime.month(.abbreviated).day()))")
+                        .bpLabel(BP.Color.textTertiary)
+                } else {
+                    Text("NOT SET")
+                        .font(BP.Font.heading)
+                        .foregroundStyle(BP.Color.textTertiary)
+                    Spacer(minLength: 0)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            BPSegmented(options: Diet.allCases.map { (Optional($0), $0.title) },
+                        selection: selection)
+            Text(timeline.isEmpty
+                 ? "Pick what you're eating for. It's dated today and can't be backdated."
+                 : "Switching starts a new streak today. Dates can't be changed later.")
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bpPanel()
+    }
+
+    private var dietDialog: (title: String, message: String?, confirm: String) {
+        guard let diet = pendingDiet else { return ("", nil, "OK") }
+        let note = "Dates can't be changed later."
+        switch vm.goals.dietChange(to: diet) {
+        case .start, .unchanged:
+            return ("Start \(diet.stamp)?", "Counted from today. \(note)", "Start")
+        case let .switchFrom(old, days):
+            return ("Switch to \(diet.stamp)?",
+                    "Your \(old.noun) ends today after \(days) \(days == 1 ? "day" : "days"). \(note)",
+                    "Switch")
+        case .replaceToday:
+            return ("Change today to \(diet.stamp)?",
+                    "You already switched today; this replaces it.", "Change")
+        }
     }
 
     private var captions: some View {
