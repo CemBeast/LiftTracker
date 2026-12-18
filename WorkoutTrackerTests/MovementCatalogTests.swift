@@ -237,18 +237,18 @@ struct CatalogAdditionTests {
     }
 
     /// The rule itself, over every combination in the catalog: a paced
-    /// variant is always weighted, and every weighted variant can be paced.
-    @Test func tempoIsOfferedOnExactlyTheWeightedVariants() {
+    /// variant is always counted in reps, and every rep variant can be paced.
+    @Test func tempoIsOfferedOnExactlyTheRepVariants() {
         for movement in MovementCatalog.all {
             for request in movement.everyCombination {
                 let settled = movement.resolve(request)
                 let variant = movement.variant(settled)
 
                 if let pace = settled[.tempo], pace != "standard" {
-                    #expect(variant.loading == .external, "\(variant.id) is paced but not weighted")
+                    #expect(variant.loading.countsReps, "\(variant.id) is paced but not counted in reps")
                 }
 
-                guard variant.loading == .external else { continue }
+                guard variant.loading.countsReps else { continue }
                 for pace in ["slow", "paused"] {
                     let paced = movement.resolve(settled.merging([.tempo: pace]) { _, new in new })
                     #expect(paced[.tempo] == pace, "\(variant.id) can't be \(pace)")
@@ -257,19 +257,21 @@ struct CatalogAdditionTests {
         }
     }
 
-    @Test func bodyweightLiftsArePacedOnlyWithWeight() {
-        let lunge = lift("lunge")
-        #expect(lunge.variant([.tempo: "slow"]).id == "lunge", "a bodyweight lunge has no tempo")
-        #expect(lunge.variant([.equipment: "dumbbell", .tempo: "slow"]).name == "Slow Dumbbell Lunge")
-        #expect(lift("crunch").variant([.equipment: "machine", .tempo: "paused"]).name
-                == "Paused Machine Crunch")
-        // And the reverse: a weighted lift's bodyweight option can't be paced.
+    @Test func bodyweightLiftsArePacedToo() {
+        #expect(lift("pull-up").variant([.tempo: "slow"]).name == "Slow Pull-Up")
+        #expect(lift("pull-up").variant([.tempo: "slow"]).id == "pull-up|tempo=slow")
+        #expect(lift("dips").variant([.tempo: "paused"]).id == "dips|tempo=paused")
+        #expect(lift("push-up").variant([.tempo: "slow"]).id == "push-up|tempo=slow")
+        // Bodyweight options of a weighted lift, and the other way round.
+        #expect(lift("lunge").variant([.tempo: "slow"]).id == "lunge|tempo=slow")
+        #expect(lift("lunge").variant([.equipment: "dumbbell", .tempo: "slow"]).name
+                == "Slow Dumbbell Lunge")
         #expect(lift("squat").variant([.equipment: "bodyweight", .tempo: "paused"]).id
-                == "squat|equipment=bodyweight")
-        #expect(lift("squat").variant([.tempo: "paused"]).name == "Paused Squat")
+                == "squat|equipment=bodyweight|tempo=paused")
+        // Unpaced history keeps its key.
+        #expect(lift("pull-up").defaultVariant.id == "pull-up")
 
-        #expect(lift("pull-up").axis(.tempo) == nil)
-        #expect(lift("plank").axis(.tempo) == nil)
+        #expect(lift("plank").axis(.tempo) == nil, "a timed lift has no reps to pace")
     }
 
     // MARK: Reps or timed
@@ -324,11 +326,12 @@ struct CatalogAdditionTests {
         #expect(hold.loading.takesAddedWeight)
     }
 
-    /// A machine crunch can be paced; a timed crunch can't.
+    /// A crunch counted in reps can be paced; a timed crunch can't.
     @Test func aTimedSetCannotBePaced() {
         let crunch = lift("crunch")
         #expect(crunch.variant([.equipment: "machine", .tempo: "slow"]).name == "Slow Machine Crunch")
         #expect(crunch.variant([.measure: "timed", .tempo: "slow"]).id == "crunch|measure=timed")
+        #expect(lift("crunch").variant([.tempo: "slow"]).id == "crunch|tempo=slow")
         #expect(lift("cable-crunch").variant([.tempo: "paused"]).name == "Paused Cable Crunch")
     }
 

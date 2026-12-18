@@ -52,8 +52,8 @@ enum MovementCatalog {
     /// without disturbing the order within a group.
     ///
     /// Also where generated axes are attached: Reps/Timed on bodyweight core
-    /// lifts (`addingTiming`), then tempo on weighted ones (`addingTempo`) — in that
-    /// order, so tempo can see a timed set isn't weighted. The movements below
+    /// lifts (`addingTiming`), then tempo on rep-counted ones (`addingTempo`) — in
+    /// that order, so tempo can see a timed set has no reps to pace. The movements below
     /// are written without either. Reach lifts through `all` or
     /// `movement(id:)`; the individual `static let`s are the authored shapes,
     /// and only previews and tests touch them directly.

@@ -66,7 +66,8 @@ enum AxisKind: String, Codable, Hashable, CaseIterable {
     /// One limb or two.
     case laterality
     /// How the rep is paced — standard, slow, paused. Never authored on a
-    /// movement: `Movement.addingTempo()` appends it to every weighted lift.
+    /// movement: `Movement.addingTempo()` appends it to every lift counted
+    /// in reps.
     case tempo
     /// Whether sets are counted in reps or timed — a timed Russian twist is
     /// 45 seconds of them, not a count. Never authored either:
@@ -486,24 +487,22 @@ enum Holds: Codable, Hashable {
 extension Movement {
 
     /// The movement with a Standard / Slow / Paused tempo axis on the end, if
-    /// it's a weighted lift.
+    /// it's counted in reps.
     ///
-    /// Generated rather than written onto each movement: "every weighted lift"
-    /// is a rule, and a rule applied in one place can't miss the next lift
-    /// someone adds. A slow bench press is its own variant — its own history,
-    /// records and prefill — so it never drags down the regular one.
+    /// Generated rather than written onto each movement: "every rep lift" is a
+    /// rule, and a rule applied in one place can't miss the next lift someone
+    /// adds. A slow bench press — or a slow pull-up — is its own variant: its
+    /// own history, records and prefill, so it never drags down the regular one.
     ///
-    /// Weighted means the *set* takes a weight (`LoadStyle.external`), and
-    /// that's decided per variant, not per movement. Any axis with an option
-    /// that changes the set's shape has a say, so every combination of those
-    /// axes is tried and Slow/Paused are gated to the ones that come out
-    /// weighted:
-    ///  * Lunge: only its weighted equipment can be paced, never bodyweight.
-    ///  * Squat, the other way round: anything but the bodyweight option.
-    ///  * Crunch: the machine *and* counted in reps — a timed machine crunch
-    ///    is a timed set, so it can't be paced.
-    ///  * No such axis: the movement decides. Bench press gets all three;
-    ///    pull-ups, planks and cardio get nothing.
+    /// Rep-counted means the *set* is `external` or `bodyweight`
+    /// (`LoadStyle.countsReps`), and that's decided per variant, not per
+    /// movement. Any axis with an option that changes the set's shape has a
+    /// say, so every combination of those axes is tried and Slow/Paused are
+    /// gated to the ones that come out counted in reps:
+    ///  * Crunch: anything counted in reps, machine or bodyweight — a timed
+    ///    crunch is a hold, so it can't be paced.
+    ///  * No such axis: the movement decides. Bench press, pull-ups, push-ups
+    ///    and dips get all three; planks and cardio get nothing.
     ///
     /// Safe for history: Standard is the default and defaults stay out of the
     /// variant key, so everything logged before this keeps its key. The axis
@@ -517,26 +516,26 @@ extension Movement {
         let combinations: [[Choice]] = deciding.reduce([[]]) { partials, axis in
             partials.flatMap { partial in axis.choices.map { partial + [$0] } }
         }
-        let weighted = combinations.filter { ($0.compactMap(\.loading).last ?? loading) == .external }
-        guard !weighted.isEmpty else { return self }
+        let paceable = combinations.filter { ($0.compactMap(\.loading).last ?? loading).countsReps }
+        guard !paceable.isEmpty else { return self }
 
         // One gate per axis that's narrowed. Gates all have to hold, so they
         // can only describe "this axis is one of these, AND that axis is one
         // of those" — fine for every lift so far, and checked here so a lift
         // that ever needed an OR fails loudly instead of offering a slow
-        // bodyweight anything. `tempoIsOfferedOnExactlyTheWeightedVariants`
+        // timed anything. `tempoIsOfferedOnExactlyTheRepVariants`
         // backs it up over the whole catalog.
         var gates: [Gate] = []
         var describable = 1
         for (index, axis) in deciding.enumerated() {
-            let ids = Set(weighted.map { $0[index].id })
+            let ids = Set(paceable.map { $0[index].id })
             describable *= ids.count
             if ids.count < axis.choices.count {
                 gates.append(Gate(axis.kind, anyOf: ids))
             }
         }
-        guard describable == weighted.count else {
-            assertionFailure("\(id): its weighted variants can't be described with gates")
+        guard describable == paceable.count else {
+            assertionFailure("\(id): its rep-counted variants can't be described with gates")
             return self
         }
 
@@ -670,6 +669,12 @@ extension AxisKind {
 }
 
 extension LoadStyle {
+
+    /// Whether sets of this style are counted in reps — the ones a tempo can
+    /// pace. A timed set has no reps to slow down, and cardio has neither.
+    var countsReps: Bool {
+        self == .external || self == .bodyweight
+    }
 
     /// Whether sets of this style can carry a belt load — the `[+WT]` button.
     var takesAddedWeight: Bool {
