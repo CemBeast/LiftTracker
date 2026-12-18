@@ -19,21 +19,69 @@ import SwiftUI
 /// mark, so the whole thing still works in greyscale or for a colour-blind
 /// reader. Five hues, each in four textures (`BP.TraceFill`), give twenty
 /// distinct fills before one repeats.
+///
+/// The built-ins are fixed (`reserved`): Push is cyan on every phone, whatever
+/// you trained first. Your own splits take the fills after them, in the order
+/// you first logged each one (`splitSeniority`).
 struct SplitPalette {
 
-    private let seniority: [String: Int]
+    /// Fill index (into `BP.Color.trace` / `BP.TraceFill.pattern`) of every
+    /// built-in split, the same on every install.
+    ///
+    /// Laid out so splits that share a program never share a hue: Push, Pull
+    /// and Legs differ (PPL); Upper differs from all three (Upper/Legs, and
+    /// the five-day Upper/Lower + PPL); Cardio sits beside any program, so it
+    /// takes the last solid hue. The rest reuse a hue in hatch, each next to
+    /// splits it isn't run with — Chest & Back and Arms & Shoulders replace
+    /// Push and Pull, not join them.
+    ///
+    /// Hue is `index % 5`, texture is `index / 5` — so lime hatch is 8, not
+    /// 7 (7 is violet hatch, which nothing here needs). Gaps are fine: your
+    /// own splits fill them first (`ranks`).
+    ///
+    /// Never renumber: these are what make the colours portable. A new
+    /// built-in takes a free index, and your splits shift along one.
+    static let reserved: [String: Int] = [
+        Split.push.id:            0,  // cyan    · solid
+        Split.pull.id:            1,  // amber   · solid
+        Split.legs.id:            2,  // violet  · solid
+        Split.upper.id:           3,  // lime    · solid
+        Split.cardio.id:          4,  // magenta · solid
+        Split.chestAndBack.id:    5,  // cyan    · hatch
+        Split.armAndShoulders.id: 6,  // amber   · hatch
+        Split.fullBody.id:        8,  // lime    · hatch
+    ]
+
+    private let ranks: [String: Int]
     private let tokens: [String: String]
 
     init(_ history: [Workout]) {
-        seniority = history.splitSeniority
+        ranks = Self.ranks(history)
         tokens = history.splitTokens
+    }
+
+    /// Built-ins at their reserved index; your own splits take the free
+    /// indices in order, oldest first. Seniority is re-counted among your own
+    /// splits only, so the first one you make gets the first free index
+    /// however many built-ins you'd trained before it.
+    static func ranks(_ history: [Workout]) -> [String: Int] {
+        let custom = history.splitSeniority
+            .filter { reserved[$0.key] == nil }
+            .sorted { $0.value < $1.value }
+        let taken = Set(reserved.values)
+        let free = (0...).lazy.filter { !taken.contains($0) }
+        var ranks = reserved
+        for (entry, index) in zip(custom, free) {
+            ranks[entry.key] = index
+        }
+        return ranks
     }
 
     /// The split's full mark: hue plus texture. Fill shapes with this.
     func fill(for split: Split) -> SplitFill {
-        // A split with no history can't have a rank; it also can't be on a
-        // chart, so this only catches previews and empty states.
-        guard let rank = seniority[split.id] else {
+        // A custom split with no history can't have a rank; it also can't be
+        // on a chart, so this only catches previews and empty states.
+        guard let rank = ranks[split.id] else {
             return SplitFill(hue: BP.Color.traceOther, pattern: .solid)
         }
         return SplitFill(hue: BP.Color.trace(rank), pattern: BP.TraceFill.pattern(rank))

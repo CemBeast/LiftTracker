@@ -16,7 +16,12 @@ import SwiftUI
 /// One view serves both create and edit. Passing `editing:` seeds the fields and
 /// relabels the header and the button; the caller still owns what `onSave` does,
 /// so this view never needs to know the difference beyond its wording.
+///
+/// Creating also lists the built-ins you've hidden, under the form, each one a
+/// tap from coming back — the one place they live while they're off the grid.
 struct SplitEditorView: View {
+
+    @Environment(WorkoutViewModel.self) private var vm
 
     let editing: Split?
     let onSave: (String, Set<MuscleGroup>) -> Void
@@ -51,6 +56,9 @@ struct SplitEditorView: View {
                 VStack(alignment: .leading, spacing: BP.Space.lg) {
                     nameField
                     groupPicker
+                    if editing == nil, !vm.hiddenBuiltIns.isEmpty {
+                        hiddenBuiltIns
+                    }
                 }
                 .padding(.horizontal, BP.Space.lg)
                 .padding(.vertical, BP.Space.md)
@@ -81,7 +89,34 @@ struct SplitEditorView: View {
 
     // MARK: - Name
 
+    /// A built-in's title is shown, not edited: its name is locked so its
+    /// colour means the same split on every phone. Same well, so the form
+    /// keeps its shape — just no cursor, and a line saying why.
+    @ViewBuilder
     private var nameField: some View {
+        if let editing, editing.isBuiltIn {
+            VStack(alignment: .leading, spacing: BP.Space.sm) {
+                Text("Title · Locked").bpLabel()
+
+                Text(editing.name)
+                    .font(BP.Font.body)
+                    .foregroundStyle(BP.Color.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .bpWell(padding: BP.Space.sm)
+
+                Text("Built-in names are fixed, like their colors. Muscle groups are yours to change.")
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            editableNameField
+        }
+    }
+
+    private var editableNameField: some View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             Text("Title").bpLabel()
 
@@ -126,6 +161,62 @@ struct SplitEditorView: View {
         }
     }
 
+    // MARK: - Hidden built-ins
+
+    /// Below the form, behind a full rule, so it reads as a second way in
+    /// rather than part of the split being composed. Restoring keeps the sheet
+    /// open — you may want two back — and the row just leaves the list.
+    private var hiddenBuiltIns: some View {
+        let palette = SplitPalette(vm.workouts)
+
+        return VStack(alignment: .leading, spacing: BP.Space.sm) {
+            BPRule()
+                .padding(.bottom, BP.Space.xs)
+
+            Text("Hidden Built-ins").bpLabel()
+            Text("Preloaded splits you've hidden. Each keeps its color.")
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(vm.hiddenBuiltIns) { split in
+                hiddenRow(split, palette: palette)
+            }
+        }
+    }
+
+    private func hiddenRow(_ split: Split, palette: SplitPalette) -> some View {
+        HStack(alignment: .center, spacing: BP.Space.md) {
+            VStack(alignment: .leading, spacing: BP.Space.xs) {
+                HStack(spacing: BP.Space.sm) {
+                    // Its reserved colour, with its token so it reads in greyscale.
+                    SplitSwatch(split: split, palette: palette)
+                    Text(split.name)
+                        .font(BP.Font.heading)
+                        .textCase(.uppercase)
+                        .tracking(0.8)
+                        .foregroundStyle(BP.Color.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                // Wraps in full: Upper lists eleven groups, and "Forearm…"
+                // hides what you're about to restore.
+                Text(split.muscleSummary)
+                    .font(BP.Font.micro)
+                    .foregroundStyle(BP.Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("+ Add") {
+                withAnimation(.snappy(duration: 0.2)) { vm.restoreSplit(split.id) }
+            }
+            .buttonStyle(.bp)
+            .fixedSize()
+        }
+        .bpPanel()
+    }
+
     // MARK: - Save
 
     private var saveBar: some View {
@@ -151,4 +242,5 @@ struct SplitEditorView: View {
 
 #Preview {
     SplitEditorView { _, _ in }
+        .environment(WorkoutViewModel())
 }

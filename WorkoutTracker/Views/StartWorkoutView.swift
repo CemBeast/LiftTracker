@@ -12,8 +12,8 @@ import SwiftUI
 ///
 /// `[EDIT]` in the header puts the grid into a single edit mode, the way the
 /// home screen does: one toggle, and inside it delete (the `[X]` in each card's
-/// trailing corner), edit (tapping the card) and reorder (dragging it) are all
-/// live at once. Splitting those into separate top-level buttons would be three
+/// trailing corner — `[-]` on a built-in, which hides instead), edit (tapping
+/// the card) and reorder (dragging it) are all live at once. Splitting those into separate top-level buttons would be three
 /// modes to be lost between instead of one.
 ///
 /// Two tabs share the screen: SPLITS (the grid, plus Cardio) and TEMPLATES
@@ -363,7 +363,7 @@ struct StartWorkoutView: View {
 
             BPRule(faint: true)
 
-            Text(muscleSummary(for: split))
+            Text(split.muscleSummary)
                 .font(BP.Font.micro)
                 .foregroundStyle(BP.Color.textSecondary)
                 .lineLimit(3)
@@ -375,13 +375,19 @@ struct StartWorkoutView: View {
         // when one has a longer muscle list.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .bpPanel()
-        .bpCornerMarks(isEditing ? BP.Color.danger : BP.Color.accent)
+        // Red only where the badge deletes: a built-in's `[-]` hides, so its
+        // corners stay interface-cyan.
+        .bpCornerMarks(isEditing && !split.isBuiltIn ? BP.Color.danger : BP.Color.accent)
     }
 
     /// Delete takes over the group counter's corner rather than the index's.
     /// The index has to stay visible and keep counting while you drag a card
     /// around, and the group count is the one thing on the card you don't need
     /// while rearranging.
+    ///
+    /// A built-in shows `[-]` instead and hides at once, with no confirm: it's
+    /// one tap from coming back under Add Split, so there's nothing to lose.
+    /// Not red either — `danger` is for things that can't be undone.
     private func countOrDelete(for split: Split) -> some View {
         ZStack(alignment: .trailing) {
             Text("\(split.muscleGroups.count) GRP")
@@ -391,11 +397,15 @@ struct StartWorkoutView: View {
                 .opacity(isEditing ? 0 : 1)
 
             Button {
-                pendingDeletion = split
+                if split.isBuiltIn {
+                    hide(split)
+                } else {
+                    pendingDeletion = split
+                }
             } label: {
-                Text("[X]")
+                Text(split.isBuiltIn ? "[-]" : "[X]")
                     .font(BP.Font.micro)
-                    .foregroundStyle(BP.Color.danger)
+                    .foregroundStyle(split.isBuiltIn ? BP.Color.accent : BP.Color.danger)
                     // Padded out to a usable target, then pulled back out of the
                     // layout so the row keeps its height. The extra area grows
                     // into the panel's own inset, so `bpPanel`'s clip never eats
@@ -410,11 +420,11 @@ struct StartWorkoutView: View {
         }
     }
 
-    private func muscleSummary(for split: Split) -> String {
-        if split.muscleGroups.count == MuscleGroup.allCases.count {
-            return "All groups"
-        }
-        return split.muscleGroups.map(\.displayName).joined(separator: " · ")
+    /// Same clean-up as a delete: drop the measured slot, or a dead rect keeps
+    /// swallowing drop targets in that corner of the grid.
+    private func hide(_ split: Split) {
+        reorder.forget(split.id)
+        withAnimation(.snappy(duration: 0.2)) { vm.deleteSplit(split.id) }
     }
 }
 

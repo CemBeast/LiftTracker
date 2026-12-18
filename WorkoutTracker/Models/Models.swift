@@ -483,7 +483,7 @@ extension Workout {
         if let legacyID = try? container.decode(String.self, forKey: .split) {
             // An unrecognised id can only come from a build we don't know about;
             // keep the session rather than failing the whole file.
-            split = Split.builtIns.first { $0.id == legacyID }
+            split = (Split.builtIns + [.lower]).first { $0.id == legacyID }
                 ?? Split(id: legacyID, name: legacyID.capitalized,
                          muscleGroups: MuscleGroup.allCases)
         } else {
@@ -882,6 +882,9 @@ extension Split {
                                             .sideDeltoids, .rearDeltoids, .traps, .biceps,
                                             .triceps, .forearms, .core])
 
+    /// Retired: merged into Legs, which trains exactly the same muscles. Kept
+    /// only so a `workouts.json` from the enum era that says `"lower"` still
+    /// decodes — `resolvingMerge` then turns it into Legs. Not in `builtIns`.
     static let lower = Split(id: "lower", name: "Lower",
                              muscleGroups: [.quads, .hamstrings, .glutes,
                                             .adductors, .abductors, .calves])
@@ -911,7 +914,7 @@ extension Split {
     /// Seeds `splits.json` on first launch. Once that file exists it is the sole
     /// source of truth — a split added here later won't appear for an existing
     /// install, which is the price of letting the list be edited at all.
-    static let builtIns: [Split] = [.upper, .lower, .push, .pull, .legs,
+    static let builtIns: [Split] = [.upper, .push, .pull, .legs,
                                     .chestAndBack, .armAndShoulders, .fullBody]
 
     /// The fixed split behind the Start screen's CARDIO card.
@@ -928,4 +931,99 @@ extension Split {
     /// The id `"cardio"` is permanent; a user split can't collide with it
     /// because theirs are UUIDs.
     static let cardio = Split(id: "cardio", name: "Cardio", muscleGroups: [])
+}
+
+// MARK: - Hidden built-ins
+//
+// A built-in can't be deleted, only hidden: its colour is reserved on every
+// phone (`SplitPalette.reserved`), so it should always be one tap from coming
+// back. Hidden isn't stored anywhere — a built-in is hidden exactly when it's
+// missing from the user's list. That also brings back any built-in deleted
+// before this existed.
+
+extension Split {
+
+    /// One of the preloaded splits, by id — so it stays true after its muscle
+    /// groups are edited.
+    var isBuiltIn: Bool {
+        Split.builtIns.contains { $0.id == id }
+    }
+
+    /// `Chest · Triceps`, or `All groups` — the card's and the restore row's
+    /// muscle line, shared so they can't word it two ways.
+    var muscleSummary: String {
+        if muscleGroups.count == MuscleGroup.allCases.count { return "All groups" }
+        return muscleGroups.map(\.displayName).joined(separator: " · ")
+    }
+}
+
+extension [Split] {
+
+    /// Built-ins not in this list, in their shipping order — what Add Split
+    /// offers to bring back. As shipped: a hidden split's edits went with it.
+    var hiddenBuiltIns: [Split] {
+        Split.builtIns.filter { builtIn in !contains { $0.id == builtIn.id } }
+    }
+}
+
+// MARK: - Merged splits and locked names
+//
+// What this build files a saved split under, applied every launch in memory —
+// the next save writes it, like `withCatalogNames`:
+//
+//  * Merged: two built-ins that train the same thing split one kind of day
+//    across two colours and two Split Mix slices. Lower was folded into Legs
+//    (2026-12-17).
+//  * Locked names: a built-in's name is fixed, like its colour — "Push" is
+//    cyan on every phone, and a Push renamed "Shoulders" would carry Push's
+//    cyan onto something else. Renames from before the lock are undone here.
+
+extension Split {
+
+    /// Retired id → the split it now counts as.
+    static let mergedInto: [String: Split] = [Split.lower.id: .legs]
+
+    /// The shipping copy of a built-in, by id.
+    static func builtIn(id: String) -> Split? {
+        builtIns.first { $0.id == id }
+    }
+
+    /// This split as the app files it: under the split it was merged into, and
+    /// with a built-in's locked name.
+    ///
+    /// Keeps its own `muscleGroups`: on a logged session they're the record of
+    /// what that day was for, and on the Start screen they're still yours to edit.
+    var resolved: Split {
+        let target = Split.mergedInto[id]?.id ?? id
+        let name = Split.builtIn(id: target)?.name ?? name
+        return Split(id: target, name: name, muscleGroups: muscleGroups)
+    }
+}
+
+extension [Split] {
+
+    /// The Start screen's list, resolved: Lower becomes Legs in its place, or
+    /// is dropped if Legs is already there; built-ins get their names back.
+    /// Running it twice changes nothing.
+    var resolvingMerges: [Split] {
+        var result: [Split] = []
+        for split in self {
+            let resolved = split.resolved
+            let isDuplicate = resolved.id != split.id && contains { $0.id == resolved.id }
+            guard !isDuplicate, !result.contains(where: { $0.id == resolved.id }) else { continue }
+            result.append(resolved)
+        }
+        return result
+    }
+}
+
+extension Workout {
+
+    /// The session under its resolved split — a Lower day becomes a Legs day,
+    /// and a renamed Push day reads "Push" again.
+    var withResolvedSplit: Workout {
+        var resolved = self
+        resolved.split = split.resolved
+        return resolved
+    }
 }

@@ -49,4 +49,43 @@ struct SplitMigrationTests {
         #expect(vm.splits[0].muscleGroups == [.quads, .glutes, .adductors])
         #expect(vm.splits[1].muscleGroups == [.glutes])
     }
+
+    // MARK: - Hidden built-ins
+
+    /// A built-in hides rather than deletes: it moves to Add Split's list and
+    /// comes back at the end of the grid, as it shipped — and its old sessions
+    /// take the shipping name, so Split Mix shows one slice, not two.
+    @Test func hiddenBuiltInsComeBackAsShipped() {
+        let renamedPush = Split(id: "push", name: "Chest Day", muscleGroups: [.chest])
+        let vm = load([renamedPush, .pull])
+        vm.startWorkout(split: renamedPush)
+        vm.deleteSplit("push")
+
+        #expect(vm.splits.map(\.id) == ["pull"])
+        #expect(vm.hiddenBuiltIns.contains { $0.id == "push" })
+
+        vm.restoreSplit("push")
+        #expect(vm.splits.map(\.id) == ["pull", "push"])
+        #expect(vm.splits.last == .push)
+        #expect(!vm.hiddenBuiltIns.contains { $0.id == "push" })
+        #expect(vm.activeWorkout?.split.name == "Push")
+        vm.cancelWorkout()
+    }
+
+    /// A built-in renamed before the lock reads under its shipping name on
+    /// load, and editing it can change its groups but never its name.
+    @Test func builtInNamesStayLocked() {
+        let renamedPush = Split(id: "push", name: "Chest Day", muscleGroups: [.chest])
+        let custom = Split(id: "c1", name: "Arms", muscleGroups: [.biceps])
+        let vm = load([renamedPush, custom])
+        #expect(vm.splits.map(\.name) == ["Push", "Arms"])
+        #expect(vm.splits[0].muscleGroups == [.chest], "groups survive the reset")
+
+        vm.updateSplit("push", name: "Shoulders", muscleGroups: [.chest, .triceps])
+        #expect(vm.splits[0].name == "Push")
+        #expect(vm.splits[0].muscleGroups == [.chest, .triceps])
+
+        vm.updateSplit("c1", name: "Guns", muscleGroups: [.biceps])
+        #expect(vm.splits[1].name == "Guns", "custom splits rename as before")
+    }
 }

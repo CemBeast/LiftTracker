@@ -79,16 +79,22 @@ import Observation
     }
 
     init() {
+        // no file yet means the user has never touched the list — seed it.
+        // Read first: templates below take their split from this list.
+        let splits = Self.migratedSplits(
+            JSONStore.load([Split].self, from: Self.splitsFilename))?.resolvingMerges ?? Split.builtIns
+        self.splits = splits
+
         // nil means no file yet (first launch) — that's just an empty history
-        // Lifts the catalog has renamed since read under their new names. Only
-        // in memory: the next save writes it, and until then nothing differs.
+        // Lifts the catalog has renamed since read under their new names, and
+        // splits as this build files them (`Split.resolved`: Lower is Legs,
+        // built-in names are locked). Only in memory: the next save writes
+        // it, and until then nothing differs.
         workouts = (JSONStore.load([Workout].self, from: Self.historyFilename) ?? [])
-            .map(\.withCatalogNames)
+            .map(\.withCatalogNames.withResolvedSplit)
         // a session left over from a crash or a force-quit
-        activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)?.withCatalogNames
-        // no file yet means the user has never touched the list — seed it
-        splits = Self.migratedSplits(
-            JSONStore.load([Split].self, from: Self.splitsFilename)) ?? Split.builtIns
+        activeWorkout = JSONStore.load(Workout.self, from: Self.activeFilename)?
+            .withCatalogNames.withResolvedSplit
         historyTiles = Self.reconciledTiles(
             JSONStore.load([HistoryTileKind].self, from: Self.tilesFilename))
         weeklySetsOrder = MuscleGroup.reconciledOrder(
@@ -110,8 +116,18 @@ import Observation
             photoStore.sweep(keeping: measurements.reduce(into: []) { $0.formUnion($1.photoFilenames) })
         }
         profile = JSONStore.load(BodyProfile.self, from: Self.profileFilename) ?? BodyProfile()
+        // A template keeps its split's current name and groups (see
+        // `updateSplit`), so one whose split resolves differently — a Lower
+        // template, a renamed Push — takes the live split whole.
         templates = (JSONStore.load([WorkoutTemplate].self, from: Self.templatesFilename) ?? [])
-            .map(\.withCatalogNames)
+            .map { saved in
+                var template = saved.withCatalogNames
+                let resolved = template.split.resolved
+                if resolved != template.split {
+                    template.split = splits.first { $0.id == resolved.id } ?? resolved
+                }
+                return template
+            }
     }
 
     /// Hip abduction and adduction used to be filed under Glutes. A
@@ -396,8 +412,11 @@ import Observation
     /// **groups** are deliberately left as they were: those are a record of what
     /// that session was for, and rewriting them would retroactively lie about
     /// old training.
+    ///
+    /// A built-in's name is locked (see `Split.resolved`): whatever is passed,
+    /// it keeps its shipping name. Its groups are still yours to change.
     func updateSplit(_ id: String, name: String, muscleGroups: Set<MuscleGroup>) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Split.builtIn(id: id)?.name ?? name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !muscleGroups.isEmpty,
               let i = splits.firstIndex(where: { $0.id == id })
         else { return }
@@ -434,9 +453,27 @@ import Observation
     /// Removes a split from the Start screen. Finished workouts are untouched —
     /// each carries its own copy, so history keeps the split's last-known name
     /// forever instead of losing the session or showing a blank.
+    ///
+    /// For a built-in this is *hiding*: it's gone from the grid but listed
+    /// under Add Split (`hiddenBuiltIns`), and its colour stays reserved.
     func deleteSplit(_ id: String) {
         splits.removeAll { $0.id == id }
         saveSplits()
+    }
+
+    /// Built-ins hidden from the Start screen, ready to bring back.
+    var hiddenBuiltIns: [Split] { splits.hiddenBuiltIns }
+
+    /// Puts a hidden built-in back, at the end of the grid, as it shipped.
+    ///
+    /// Goes through `updateSplit` so history, templates and a live session
+    /// pick up the shipping name too — otherwise a split renamed before it was
+    /// hidden would come back with its old sessions under the other name, and
+    /// Split Mix labels rows from those.
+    func restoreSplit(_ id: String) {
+        guard let builtIn = hiddenBuiltIns.first(where: { $0.id == id }) else { return }
+        splits.append(builtIn)
+        updateSplit(id, name: builtIn.name, muscleGroups: Set(builtIn.muscleGroups))
     }
 
     /// Moves a split to a new position in the Start grid.

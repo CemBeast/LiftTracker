@@ -84,9 +84,11 @@ near-square corners. It is deliberately not a stock-iOS look.
    is cut into wedges by `DayCut` and stamped `N×` instead of a token; the day
    panel's heading swatches carry the tokens.) Do not introduce a hue outside this set without
    asking.
-   Split colors come from `SplitPalette`, ranked by `splitSeniority` (when you
-   *first* logged each split) — never by session count, which would re-color
-   your whole history as the mix drifted.
+   Split colors come from `SplitPalette`. Built-in splits have fixed fills
+   (`SplitPalette.reserved` — same on every phone, never renumber); user splits
+   take the fills after them, ranked by `splitSeniority` (when you *first*
+   logged each split) — never by session count, which would re-color your whole
+   history as the mix drifted.
 
 4. **Monospaced everywhere.** Numbers line up in columns; that's the aesthetic.
    Labels are uppercase with `~1.2` tracking (`.bpLabel()`).
