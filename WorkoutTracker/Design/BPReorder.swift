@@ -302,9 +302,14 @@ struct BPReorderCell<Content: View>: View {
             .updating($isHeld) { _, held, _ in held = true }
             .onChanged { value in
                 switch value {
-                case .first(true):
-                    reorder.lift(id)
-                case .second(_, let drag):
+                // `.first(true)` is the press *in progress* — reported the
+                // instant a finger lands, before 0.18s has passed. Lifting
+                // there made every tap a lift: the card read as dragging when
+                // the tap fired, and the Start grid's `guard !isDragging`
+                // threw the tap away, so edit mode's tap-to-edit never opened.
+                // `.second` only arrives once the long press has succeeded.
+                case .second(true, let drag):
+                    if !isDragging { reorder.lift(id) }
                     guard let drag else { return }
                     track(drag.location)
                 default:
