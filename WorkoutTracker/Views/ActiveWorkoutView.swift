@@ -64,9 +64,8 @@ struct ActiveWorkoutView: View {
     /// "3 EXERCISES · 12 SETS · 8,430 LB" under the title — the running total,
     /// which is the number you actually care about mid-session.
     private func readout(for workout: Workout) -> String {
-        let exercises = workout.entries.count
-        let sets = workout.entries.reduce(0) { $0 + $1.sets.count }
-        var parts = ["\(exercises) EX", "\(sets) SETS"]
+        var parts = ["\(workout.entries.count) EX", workout.entries.liftSetsText?.uppercased()]
+            .compactMap { $0 }
         // Live, from what's logged: add a lift and it reads OFF TEMPLATE the
         // moment it has a set; remove it again and it's back ON. Words rather
         // than a colour, so the state is never carried by hue alone.
@@ -75,8 +74,9 @@ struct ActiveWorkoutView: View {
         }
         if workout.entries.volume > 0 {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) LB")
-        } else if let time = workout.entries.cardioOnlyTime {
-            parts.append(time)
+        }
+        if let time = workout.entries.cardioTime {
+            parts.append(time.uppercased())
         }
         return parts.joined(separator: " · ")
     }

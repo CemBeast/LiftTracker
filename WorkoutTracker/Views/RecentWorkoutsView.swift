@@ -53,7 +53,8 @@ struct RecentWorkoutsView: View {
         guard let pendingDeletion else { return nil }
         return [pendingDeletion.split.name,
                 pendingDeletion.date.bpStamp,
-                "\(pendingDeletion.entries.setCount) sets"].joined(separator: " · ")
+                pendingDeletion.entries.liftSetsText,
+                pendingDeletion.entries.cardioTime].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var list: some View {
@@ -113,11 +114,14 @@ struct RecentWorkoutsView: View {
 
             HStack(spacing: BP.Space.md) {
                 Text("\(workout.entries.count) ex").bpLabel(BP.Color.textTertiary)
-                Text("\(workout.entries.setCount) sets").bpLabel(BP.Color.textTertiary)
+                if let sets = workout.entries.liftSetsText {
+                    Text(sets).bpLabel(BP.Color.textTertiary)
+                }
                 if workout.entries.volume > 0 {
                     Text("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
                         .bpLabel(BP.Color.textTertiary)
-                } else if let time = workout.entries.cardioOnlyTime {
+                }
+                if let time = workout.entries.cardioTime {
                     Text(time).bpLabel(BP.Color.textTertiary)
                 }
                 Spacer(minLength: 0)

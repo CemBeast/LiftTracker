@@ -600,18 +600,42 @@ extension Collection<ExerciseEntry> {
         reduce(0) { $0 + $1.sets.volume }
     }
 
+    /// Every logged set, cardio included — "has anything been logged?".
+    /// Not for display: readouts print `liftSetCount` beside `cardioTime`.
     var setCount: Int {
         reduce(0) { $0 + $1.sets.count }
     }
 
-    /// `1:05:00` when every entry is cardio — what a cardio-only session's
-    /// readout shows where a lifting one shows LB. `nil` for an empty or
-    /// mixed session: a lift day with a warm-up walk keeps its LB figure.
-    var cardioOnlyTime: String? {
-        guard !isEmpty, allSatisfy({ $0.exercise.loading == .cardio }) else { return nil }
-        return WorkoutSet.cardioTime(flatMap(\.sets).reduce(0) { total, set in
+    /// Sets of lifts only — the "sets" in every session readout. Cardio is
+    /// reported as time by `cardioTime`, so counting a 35-minute walk as a
+    /// set too would count it twice and blur what "18 sets" means.
+    var liftSetCount: Int {
+        filter { $0.exercise.loading != .cardio }.setCount
+    }
+
+    /// `18 sets` for a readout, or `nil` on a cardio-only session, whose time
+    /// says it all — "0 sets · 35:00 cardio" reads like a session that failed.
+    /// A lifting session with nothing logged yet keeps its `0 sets`: no cardio
+    /// time stands in for it, and the count is what it's waiting to grow.
+    var liftSetsText: String? {
+        let count = liftSetCount
+        if count == 0, cardioTime != nil { return nil }
+        return "\(count) sets"
+    }
+
+    /// `35:00 cardio` — the session's total cardio time, for the readout
+    /// beside its sets and LB. `nil` when no cardio entry is in it.
+    ///
+    /// Shown on mixed days too, not only cardio-only ones: a lift day with a
+    /// 35-minute walk should say so, not hide the walk behind its LB figure.
+    /// The word "cardio" is part of the text because next to sets and pounds
+    /// a bare `35:00` could be anything — rest, session length.
+    var cardioTime: String? {
+        guard contains(where: { $0.exercise.loading == .cardio }) else { return nil }
+        let seconds = flatMap(\.sets).reduce(0.0) { total, set in
             if case .cardio(let seconds, _, _) = set.kind { total + seconds } else { total }
-        })
+        }
+        return "\(WorkoutSet.cardioTime(seconds)) cardio"
     }
 }
 

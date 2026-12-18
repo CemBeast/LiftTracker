@@ -349,7 +349,7 @@ private struct SessionPickerSheet: View {
                 Text(session.date.bpDaysAgo)
                     .bpLabel(BP.Color.textTertiary)
                 Spacer(minLength: BP.Space.sm)
-                Text(isOther ? "In use" : "\(session.entries.setCount) sets")
+                Text(isOther ? "In use" : session.entries.liftSetsText ?? session.entries.cardioTime ?? "")
                     .bpLabel(BP.Color.textTertiary)
             }
             .lineLimit(1)

@@ -125,13 +125,39 @@ struct CardioTests {
 
     // MARK: - Session readout
 
-    @Test func cardioOnlySessionsReadAsTime() {
+    @Test func sessionsReadTheirCardioTime() {
         let cardio = [entry(CardioCatalog.bike, [walk]), entry(CardioCatalog.jumpRope, [.cardio(seconds: 600)])]
-        #expect(cardio.cardioOnlyTime == "30:00")
+        #expect(cardio.cardioTime == "30:00 cardio")
 
-        let mixed = cardio + [entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])]
-        #expect(mixed.cardioOnlyTime == nil)
-        #expect([ExerciseEntry]().cardioOnlyTime == nil)
+        // A lift day keeps its cardio time beside its sets instead of hiding it.
+        let bench = entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])
+        #expect((cardio + [bench]).cardioTime == "30:00 cardio")
+        #expect([bench].cardioTime == nil)
+        #expect([ExerciseEntry]().cardioTime == nil)
+    }
+
+    /// Cardio is reported as time, so the readout's "sets" are lifts only —
+    /// while `setCount` still sees the walk, so a cardio-only live session
+    /// counts as started.
+    @Test func readoutSetsAreLiftsOnly() {
+        let bike = entry(CardioCatalog.bike, [walk])
+        let bench = entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8),
+                                                       .weighted(weight: 135, reps: 8)])
+        #expect([bike, bench].liftSetCount == 2)
+        #expect([bike, bench].setCount == 3)
+        #expect([bike].liftSetCount == 0)
+        #expect([bike].setCount == 1)
+    }
+
+    /// A cardio-only session drops "0 sets" for its time; a lifting session
+    /// that hasn't logged anything yet keeps it.
+    @Test func cardioOnlyReadoutsHideTheSetCount() {
+        let bike = entry(CardioCatalog.bike, [walk])
+        let bench = entry(MovementCatalog.benchPress, [.weighted(weight: 135, reps: 8)])
+        #expect([bike].liftSetsText == nil)
+        #expect([bike, bench].liftSetsText == "1 sets")
+        #expect([entry(MovementCatalog.benchPress, [])].liftSetsText == "0 sets")
+        #expect([ExerciseEntry]().liftSetsText == "0 sets")
     }
 
     // MARK: - Cardio split

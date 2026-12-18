@@ -418,10 +418,11 @@ private struct DayPanel: View {
         let entries = day.workouts.flatMap(\.entries)
         var parts = [day.workouts.map(\.split.name).joined(separator: " + "),
                      "\(entries.count) ex",
-                     "\(entries.setCount) sets"]
+                     entries.liftSetsText].compactMap { $0 }
         if entries.volume > 0 {
             parts.append("\(entries.volume.abbreviatedVolume) lb")
-        } else if let time = entries.cardioOnlyTime {
+        }
+        if let time = entries.cardioTime {
             parts.append(time)
         }
         // Otherwise a half-done session reads like a short finished one.

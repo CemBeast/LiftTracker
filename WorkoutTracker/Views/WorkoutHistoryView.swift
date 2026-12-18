@@ -267,7 +267,7 @@ struct WorkoutHistoryView: View {
     // MARK: - Derived stats
 
     private var totalSets: Int {
-        vm.workouts.reduce(0) { $0 + $1.entries.setCount }
+        vm.workouts.reduce(0) { $0 + $1.entries.liftSetCount }
     }
 
     private var totalVolumeText: String {

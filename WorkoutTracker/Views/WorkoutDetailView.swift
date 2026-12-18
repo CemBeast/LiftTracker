@@ -165,10 +165,11 @@ struct WorkoutDetailView: View {
     /// Prefixed with "editing" while a draft is open, so the mode is named on
     /// screen and not only implied by the bar at the bottom.
     private func subtitle(for workout: Workout) -> String {
-        var parts = ["\(workout.entries.count) ex", "\(workout.entries.setCount) sets"]
+        var parts = ["\(workout.entries.count) ex", workout.entries.liftSetsText].compactMap { $0 }
         if workout.entries.volume > 0 {
             parts.append("\(workout.entries.volume.formatted(.number.precision(.fractionLength(0)))) lb")
-        } else if let time = workout.entries.cardioOnlyTime {
+        }
+        if let time = workout.entries.cardioTime {
             parts.append(time)
         }
         // Same words as the live header: whether this day still counts as a
