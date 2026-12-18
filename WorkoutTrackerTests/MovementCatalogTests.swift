@@ -335,6 +335,16 @@ struct CatalogAdditionTests {
         #expect(lift("cable-crunch").variant([.tempo: "paused"]).name == "Paused Cable Crunch")
     }
 
+    /// Hands flat on the floor hold nothing, so no "Grip" — and the history
+    /// key is untouched, since names aren't part of it.
+    @Test func widePushUpHasNoGrip() {
+        let wide = lift("push-up").variant([.width: "wide"])
+        #expect(wide.name == "Wide Push-Up")
+        #expect(wide.id == "push-up|width=wide")
+        #expect(lift("push-up").variant([.width: "wide", .angle: "incline"]).name
+                == "Incline Wide Push-Up")
+    }
+
     @Test func scapularPullUpIsOneFixedLift() {
         let scap = MovementCatalog.scapularPullUp
         #expect(scap.variantCount == 1)

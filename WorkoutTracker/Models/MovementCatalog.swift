@@ -188,8 +188,9 @@ enum MovementCatalog {
                        naming: .whole("Diamond Push-Up"),
                        gates: [Gate(.equipment, "floor")],
                        promotesMuscles: [.triceps]),
+                // Just "Wide": hands are flat on the floor, so there's no grip.
                 Choice("wide", "Wide",
-                       naming: .width("Wide-Grip"), gates: [Gate(.equipment, "floor")]),
+                       naming: .width("Wide"), gates: [Gate(.equipment, "floor")]),
             ]),
         ]
     )
