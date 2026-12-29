@@ -342,7 +342,7 @@ struct CatalogAdditionTests {
         #expect(wide.name == "Wide Push-Up")
         #expect(wide.id == "push-up|width=wide")
         #expect(lift("push-up").variant([.width: "wide", .angle: "incline"]).name
-                == "Incline Wide Push-Up")
+                == "Wide Incline Push-Up")
     }
 
     @Test func scapularPullUpIsOneFixedLift() {

@@ -67,6 +67,10 @@ import Observation
     /// this single optional drives which screen the Workout tab shows.
     private(set) var activeWorkout: Workout?
 
+    /// The session just finished, while its Workout Complete pop-up is up.
+    /// Never saved: the workout itself already is.
+    private(set) var finishedSummary: WorkoutSummary?
+
     /// History plus the session in progress, so the Avatar lights each set
     /// the moment it's logged instead of waiting for Finish. Exercises added
     /// but not yet logged have no sets, so they light nothing.
@@ -573,7 +577,7 @@ import Observation
 
     /// Commits the active workout to history. Blank rows and exercises that
     /// were added but never logged are dropped, and a workout with nothing in
-    /// it is discarded.
+    /// it is discarded. Otherwise its summary goes up — see `Main`.
     func finishWorkout() {
         guard var workout = activeWorkout else { return }
 
@@ -581,10 +585,15 @@ import Observation
         if !workout.entries.isEmpty {
             workouts.append(workout)
             saveHistory()
+            finishedSummary = WorkoutSummary(workout: workout, history: workouts)
         }
 
         activeWorkout = nil
         saveActive()
+    }
+
+    func closeSummary() {
+        finishedSummary = nil
     }
 
     func cancelWorkout() {

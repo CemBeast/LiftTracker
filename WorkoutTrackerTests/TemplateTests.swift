@@ -240,8 +240,9 @@ struct TemplateStoreTests {
 
     private var squat: Variant { MovementCatalog.movement(id: "squat")!.defaultVariant }
 
-    private func make(_ vm: WorkoutViewModel, _ name: String = "Legs A") -> WorkoutTemplate? {
-        vm.addTemplate(name: name, split: .legs,
+    private func make(_ vm: WorkoutViewModel, _ name: String = "Legs A",
+                      split: Split = .legs) -> WorkoutTemplate? {
+        vm.addTemplate(name: name, split: split,
                        exercises: [TemplateExercise(exercise: squat, sets: 3, target: TargetRange(low: 5, high: 8))])
     }
 
@@ -297,11 +298,24 @@ struct TemplateStoreTests {
         #expect(vm.templates.first?.exercises == legs.exercises, "renaming never touches the lifts")
     }
 
+    /// A split the user made: built-in names are locked.
     @Test func aSplitRenameReachesItsTemplates() throws {
         let vm = freshViewModel()
+        vm.addSplit(name: "Leg Day", muscleGroups: [.quads, .glutes])
+        let split = try #require(vm.splits.last)
+        let template = try #require(make(vm, split: split))
+
+        vm.updateSplit(split.id, name: "Lower", muscleGroups: [.quads, .glutes])
+        #expect(vm.templates.first { $0.id == template.id }?.split.name == "Lower")
+    }
+
+    @Test func aBuiltInSplitKeepsItsNameInTemplates() throws {
+        let vm = freshViewModel()
         let legs = try #require(make(vm))
-        vm.updateSplit(Split.legs.id, name: "Lower", muscleGroups: Set(Split.legs.muscleGroups))
-        #expect(vm.templates.first { $0.id == legs.id }?.split.name == "Lower")
+        vm.updateSplit(Split.legs.id, name: "Lower", muscleGroups: [.quads])
+        let split = try #require(vm.templates.first { $0.id == legs.id }?.split)
+        #expect(split.name == "Legs")
+        #expect(split.muscleGroups == [.quads], "its groups are still editable")
     }
 
     @Test func deletingKeepsHistory() throws {

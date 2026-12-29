@@ -48,11 +48,11 @@ extension View {
     }
 }
 
-private extension Binding where Value == Bool {
-    /// Suppresses the cover's stock slide-up. The dialog fades and scales itself
+extension Binding {
+    /// Suppresses a cover's stock slide-up. The dialog fades and scales itself
     /// in instead, which is what a centered box should do. Scoped to the binding
     /// so it can't leak into the presenting screen's own animations.
-    var withoutAnimation: Binding<Bool> {
+    var withoutAnimation: Binding<Value> {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         return self.transaction(transaction)

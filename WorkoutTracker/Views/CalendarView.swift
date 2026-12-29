@@ -371,7 +371,8 @@ private struct DayPanel: View {
             heading
 
             if day.isTrained {
-                DayMuscleMap(day: day)
+                HardSetsMap(sets: day.workouts.flatMap(\.entries).setsByMuscle)
+                    .bpPanel()
 
                 ForEach(day.workouts) { workout in
                     ForEach(workout.entries) { entry in
@@ -467,60 +468,6 @@ private struct DayPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .bpPanel()
         .bpCornerMarks(isExpanded ? BP.Color.accent : BP.Color.accent.opacity(0.4))
-    }
-}
-
-/// The day's training drawn on the body: every muscle the day's sets reached,
-/// coloured by how many hard sets it got (see `MuscleLoad`), with a key and
-/// the exact counts underneath.
-///
-/// The counts aren't decoration — they're what keeps the map readable without
-/// colour, and they answer "why is that orange" without a tap.
-private struct DayMuscleMap: View {
-
-    let day: TrainingDay
-
-    var body: some View {
-        let sets = day.workouts.flatMap(\.entries).setsByMuscle
-
-        VStack(spacing: BP.Space.sm) {
-            HStack {
-                Text("Muscle map").bpLabel()
-                Spacer(minLength: BP.Space.sm)
-                Text("Sets / muscle")
-                    .bpLabel(BP.Color.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-
-            MuscleMap(tint: tint(sets))
-                .frame(height: 240)
-
-            MuscleKey(items: MuscleLoad.allCases.reversed().map { ($0.range, $0.colour) })
-
-            Text(readout(sets))
-                .font(BP.Font.micro)
-                .foregroundStyle(BP.Color.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(4)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-        .bpPanel()
-    }
-
-    private func tint(_ sets: [MuscleGroup: Double]) -> [MuscleGroup: Color] {
-        sets.compactMapValues { MuscleLoad(sets: $0)?.colour }
-    }
-
-    /// `Quads 8 · Glutes 5½ · Hamstrings 2½`, heaviest first. Muscles under
-    /// half a set can't occur — the smallest contribution is a secondary's ½.
-    private func readout(_ sets: [MuscleGroup: Double]) -> String {
-        let rows = sets
-            .sorted { $0.value != $1.value ? $0.value > $1.value
-                                           : $0.key.displayName < $1.key.displayName }
-            .map { "\($0.key.displayName) \($0.value.setCountText)" }
-        return rows.isEmpty ? "No sets logged" : rows.joined(separator: " · ")
     }
 }
 

@@ -293,6 +293,15 @@ enum BP {
         static let thumbnailPixels: CGFloat = 600
     }
 
+    /// The screen behind a pop-up that should stay recognisable: softened by
+    /// `blur`, then dimmed by `scrim` of `base`. A system material did both at
+    /// once but smeared the screen into flat grey. (`bpConfirm` uses a
+    /// near-solid scrim instead.)
+    enum Backdrop {
+        static let blur: CGFloat = 7
+        static let scrim: Double = 0.4
+    }
+
     /// Spacing of the background grid, in points.
     static let gridCell: CGFloat = 22
     /// Every Nth grid line is drawn brighter.

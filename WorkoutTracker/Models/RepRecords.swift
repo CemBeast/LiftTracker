@@ -143,7 +143,7 @@ extension Collection where Element == SetKind {
     }
 }
 
-private extension SetKind {
+extension SetKind {
 
     /// What a record row is keyed on.
     var recordLoad: Double {

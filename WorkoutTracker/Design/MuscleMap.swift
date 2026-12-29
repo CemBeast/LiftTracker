@@ -111,6 +111,54 @@ struct MuscleKey: View {
     }
 }
 
+/// Training drawn on the body: every muscle the sets reached, coloured by how
+/// many hard sets it got (see `MuscleLoad`), with a key and the exact counts
+/// underneath. One day on the calendar, one session on Workout Complete.
+///
+/// The counts aren't decoration — they're what keeps the map readable without
+/// colour, and they answer "why is that orange" without a tap.
+struct HardSetsMap: View {
+
+    let sets: [MuscleGroup: Double]
+    var mapHeight: CGFloat = 240
+
+    var body: some View {
+        VStack(spacing: BP.Space.sm) {
+            HStack {
+                Text("Muscle map").bpLabel()
+                Spacer(minLength: BP.Space.sm)
+                Text("Sets / muscle")
+                    .bpLabel(BP.Color.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+
+            MuscleMap(tint: sets.compactMapValues { MuscleLoad(sets: $0)?.colour })
+                .frame(height: mapHeight)
+
+            MuscleKey(items: MuscleLoad.allCases.reversed().map { ($0.range, $0.colour) })
+
+            Text(readout)
+                .font(BP.Font.micro)
+                .foregroundStyle(BP.Color.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(4)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// `Quads 8 · Glutes 5½ · Hamstrings 2½`, heaviest first. Muscles under
+    /// half a set can't occur — the smallest contribution is a secondary's ½.
+    private var readout: String {
+        let rows = sets
+            .sorted { $0.value != $1.value ? $0.value > $1.value
+                                           : $0.key.displayName < $1.key.displayName }
+            .map { "\($0.key.displayName) \($0.value.setCountText)" }
+        return rows.isEmpty ? "No sets logged" : rows.joined(separator: " · ")
+    }
+}
+
 extension MuscleLoad {
 
     /// The calendar's colour for the band — the recovery ramp read as "how

@@ -9,6 +9,8 @@ import SwiftUI
 
 struct Main: View {
 
+    @Environment(WorkoutViewModel.self) private var vm
+
     @State private var tab: AppTab = .workout
     /// How many times each tab has been re-tapped; handed to that tab as
     /// `\.tabReselects`, and its screens pop to their root on change.
@@ -51,6 +53,23 @@ struct Main: View {
         // opaque background over anything behind it, so each screen calls
         // `.bpScreen()` inside its own stack instead.
         .tint(BP.Color.accent)
+        // Tab bar included. Not `opaque:` — that fills the tab bar's icons and
+        // labels in as solid blocks. `base` behind it is what the blur's soft
+        // outer edge fades into.
+        .blur(radius: vm.finishedSummary == nil ? 0 : BP.Backdrop.blur)
+        .background(BP.Color.base.ignoresSafeArea())
+        .animation(.snappy(duration: 0.18), value: vm.finishedSummary == nil)
+        // Here rather than in the Workout tab: finishing swaps that tab's whole
+        // screen, and a cover attached to the outgoing one would go with it.
+        .fullScreenCover(item: finishedSummary.withoutAnimation) { summary in
+            WorkoutCompleteView(summary: summary)
+                .presentationBackground(.clear)
+        }
+    }
+
+    private var finishedSummary: Binding<WorkoutSummary?> {
+        Binding(get: { vm.finishedSummary },
+                set: { if $0 == nil { vm.closeSummary() } })
     }
 }
 
