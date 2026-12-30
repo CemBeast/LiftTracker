@@ -302,6 +302,13 @@ enum BP {
         static let scrim: Double = 0.4
     }
 
+    /// `BPWheel`, the spinning picker.
+    enum Wheel {
+        static let rowHeight: CGFloat = 34
+        /// Rows visible on each side of the chosen one.
+        static let rowsAbove = 2
+    }
+
     /// Spacing of the background grid, in points.
     static let gridCell: CGFloat = 22
     /// Every Nth grid line is drawn brighter.

@@ -7,24 +7,59 @@
 
 import SwiftUI
 
-/// Pushed from the "Split Mix" tile: every split you've trained, ranked.
+/// Pushed from the "Split Mix" tile: what your training is made of, by split
+/// by muscle, or by muscle within one split, over one shared time range.
 ///
 /// The hero used to be a donut in shades of the accent. Both halves of that
 /// were wrong — see `SplitScaleBar` for the chart, `BP.Color.traces` for the
 /// colour — and it's a scale bar in trace hues now.
 struct SplitMixView: View {
 
+    private enum Tab: CaseIterable {
+        case splits
+        case muscles
+        case bySplit
+
+        var title: String {
+            switch self {
+            case .splits:  "Splits"
+            case .muscles: "Muscles"
+            case .bySplit: "By Split"
+            }
+        }
+    }
+
     @Environment(WorkoutViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
 
+    @State private var tab: Tab = .splits
+    /// Shared by every tab, so switching always compares the same stretch.
+    /// Opens on all time to agree with the History tile.
+    @State private var range: MixRange = .allTime
+    /// The By Split tab's choice; nil until you pick, meaning the built-in
+    /// you've trained most.
+    @State private var pickedSplitID: Split.ID?
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: BP.Space.xl) {
-                if shares.isEmpty {
-                    emptyState
+        // Folded once here and handed down rather than recomputed per row.
+        let sessions = vm.workouts.within(range)
+
+        return ScrollView {
+            VStack(spacing: BP.Space.lg) {
+                if vm.workouts.isEmpty {
+                    BPEmptyState(title: "No Data Yet",
+                                 message: "Finish a workout and its split shows up here.")
                 } else {
-                    chart
-                    breakdown
+                    BPSegmented(options: Tab.allCases.map { ($0, $0.title) }, selection: $tab)
+                    BPWheelField(label: "Range",
+                                 options: MixRange.options.map { ($0, $0.title) },
+                                 selection: $range)
+
+                    switch tab {
+                    case .splits:  splits(sessions.splitShares, total: sessions.count)
+                    case .muscles: muscles(sessions.muscleShares)
+                    case .bySplit: bySplit(sessions)
+                    }
                 }
             }
             .padding(.horizontal, BP.Space.lg)
@@ -34,19 +69,31 @@ struct SplitMixView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             BPHeader(title: "Split Mix",
-                     subtitle: "\(vm.workouts.count) sessions · \(shares.count) splits",
+                     subtitle: "\(sessions.count) \(sessions.count == 1 ? "session" : "sessions") · \(range.title)",
                      onBack: { dismiss() })
         }
         .bpScreen()
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var chart: some View {
+    // MARK: - Splits
+
+    @ViewBuilder
+    private func splits(_ shares: [SplitShare], total: Int) -> some View {
+        if shares.isEmpty {
+            nothingInRange("No sessions in this range.")
+        } else {
+            chart(shares, total: total)
+            breakdown(shares)
+        }
+    }
+
+    private func chart(_ shares: [SplitShare], total: Int) -> some View {
         VStack(alignment: .leading, spacing: BP.Space.sm) {
             HStack {
                 Text("Sessions").bpLabel()
                 Spacer(minLength: BP.Space.sm)
-                Text("\(vm.workouts.count) total")
+                Text("\(total) total")
                     .bpLabel(BP.Color.textTertiary)
             }
 
@@ -56,7 +103,7 @@ struct SplitMixView: View {
         .bpPanel()
     }
 
-    private var breakdown: some View {
+    private func breakdown(_ shares: [SplitShare]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
                 if index > 0 { BPRule(faint: true) }
@@ -94,12 +141,97 @@ struct SplitMixView: View {
         .padding(.vertical, BP.Space.sm + 2)
     }
 
-    private var emptyState: some View {
-        BPEmptyState(title: "No Data Yet",
-                     message: "Finish a workout and its split shows up here.")
+    // MARK: - Muscles
+
+    @ViewBuilder
+    private func muscles(_ shares: [MuscleShare]) -> some View {
+        if shares.isEmpty {
+            nothingInRange("No lifting in this range.")
+        } else {
+            muscleRows(shares).bpPanel(padding: 0)
+        }
     }
 
-    private var shares: [SplitShare] { vm.workouts.splitShares }
+    /// `firstPlace` lets a second list carry on the numbering of the first.
+    private func muscleRows(_ shares: [MuscleShare], firstPlace: Int = 1) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
+                if index > 0 { BPRule(faint: true) }
+                RankedBarRow(place: firstPlace + index,
+                             name: share.muscle.displayName,
+                             value: "\(share.sets.setCountText) \(share.sets == 1 || share.sets == 0.5 ? "set" : "sets")",
+                             share: share.fraction,
+                             barFraction: share.barFraction)
+            }
+        }
+    }
 
+    // MARK: - By split
+
+    /// Built-ins only: they mean the same thing on every phone and can't be
+    /// deleted. Each with your edited muscles, or as shipped if it's hidden.
+    private var builtIns: [Split] {
+        Split.builtIns.map { builtIn in vm.splits.first { $0 == builtIn } ?? builtIn }
+    }
+
+    @ViewBuilder
+    private func bySplit(_ sessions: [Workout]) -> some View {
+        // The default reads the whole history, so spinning the range never
+        // switches split under you.
+        let shownID = pickedSplitID ?? vm.workouts.mostTrainedBuiltIn.id
+
+        BPFlow(spacing: BP.Space.sm) {
+            ForEach(builtIns) { split in
+                BPChip(label: split.name, isActive: split.id == shownID) {
+                    pickedSplitID = split.id
+                }
+            }
+        }
+
+        if let split = builtIns.first(where: { $0.id == shownID }) {
+            let mix = sessions.muscleMix(for: split)
+
+            if mix.own.isEmpty && mix.alsoHit.isEmpty {
+                nothingInRange("No \(split.name) lifting in this range.")
+            } else {
+                VStack(spacing: 0) {
+                    sectionHeading(split.name,
+                                   detail: "\(mix.sessions) \(mix.sessions == 1 ? "session" : "sessions")")
+                    muscleRows(mix.own)
+
+                    if !mix.alsoHit.isEmpty {
+                        BPRule()
+                        sectionHeading("Also hit")
+                        muscleRows(mix.alsoHit, firstPlace: mix.own.count + 1)
+                    }
+                }
+                .bpPanel(padding: 0)
+            }
+        }
+    }
+
+    private func sectionHeading(_ title: String, detail: String? = nil) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: BP.Space.sm) {
+                Text(title).bpLabel()
+                Spacer(minLength: BP.Space.sm)
+                if let detail { Text(detail).bpLabel(BP.Color.textTertiary) }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(BP.Space.md)
+
+            BPRule(faint: true)
+        }
+    }
+
+    // MARK: - Shared
+
+    private func nothingInRange(_ message: String) -> some View {
+        BPEmptyState(title: "Nothing Here", message: message)
+    }
+
+    /// From the whole history, never the range: a custom split's colour comes
+    /// from its seniority, so a filtered palette would recolour it.
     private var palette: SplitPalette { SplitPalette(vm.workouts) }
 }

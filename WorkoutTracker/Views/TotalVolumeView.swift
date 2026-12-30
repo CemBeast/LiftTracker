@@ -69,63 +69,15 @@ struct TotalVolumeView: View {
         }
     }
 
-    /// Two lines so both numbers right-align in their own column without a
-    /// fixed-width frame: the value sits at the end of the name line, the
-    /// share at the end of the bar line.
     private func row(_ rank: VolumeRank, place: Int, metric shown: VolumeMetric) -> some View {
-        VStack(alignment: .leading, spacing: BP.Space.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: BP.Space.sm) {
-                Text(String(format: "%02d", place))
-                    .font(BP.Font.micro)
-                    .foregroundStyle(BP.Color.textTertiary)
-
-                Text(rank.exercise.name)
-                    .font(BP.Font.body)
-                    .textCase(.uppercase)
-                    .foregroundStyle(BP.Color.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .multilineTextAlignment(.leading)
-
-                // Belt weight is the only lb a bodyweight lift has; the tag
-                // keeps it from reading as body weight lifted.
-                if shown == .lb && rank.hasBeltWeight {
-                    Text("+WT").bpLabel(BP.Color.textTertiary)
-                }
-
-                Spacer(minLength: BP.Space.sm)
-
-                Text(shown.format(rank.value))
-                    .font(BP.Font.readout)
-                    .foregroundStyle(BP.Color.textPrimary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
-
-            HStack(spacing: BP.Space.sm) {
-                bar(rank.barFraction)
-
-                Text(rank.share.formatted(.percent.precision(.fractionLength(0))))
-                    .font(BP.Font.micro)
-                    .foregroundStyle(BP.Color.accent.opacity(0.8))
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, BP.Space.md)
-        .padding(.vertical, BP.Space.sm + 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-    }
-
-    /// Accent, not a trace hue: these are exercises, not splits, and the trace
-    /// colours mean "which split" everywhere else.
-    private func bar(_ fraction: Double) -> some View {
-        GeometryReader { proxy in
-            Rectangle()
-                .fill(BP.Color.accent.opacity(0.7))
-                .frame(width: proxy.size.width * fraction)
-        }
-        .frame(height: BP.Space.xs)
+        RankedBarRow(place: place,
+                     name: rank.exercise.name,
+                     // Belt weight is the only lb a bodyweight lift has; the tag
+                     // keeps it from reading as body weight lifted.
+                     tag: shown == .lb && rank.hasBeltWeight ? "+WT" : nil,
+                     value: shown.format(rank.value),
+                     share: rank.share,
+                     barFraction: rank.barFraction)
     }
 
     private var emptyState: some View {
